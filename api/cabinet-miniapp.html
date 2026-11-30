@@ -743,7 +743,7 @@
           hist_limits: "Limitlar", hist_viewers: "Kim tekshirdi",
           no_history: "Hali limit ishlatilmagan.", no_history_setup: "Limitlar tarixi tez orada shu yerda ko'rinadi.",
           no_viewers: "Hozircha hech kim akkauntingizni tekshirmagan.",
-          src_admin: "Admin", src_purchase: "Xarid", left_n: "qoldi {n}",
+          src_admin: "Admin", src_purchase: "Xarid", src_redeem: "Promo kod", left_n: "qoldi {n}",
           act_server_check: "Server tekshirdi", act_full_info: "To'liq ma'lumot oldi",
           someone: "Foydalanuvchi",
           shop_fm: "Firstmail pochtalar", shop_fm_lead: "Balansdan to'lanadi — pochta va parol darhol shu yerda ochiladi.",
@@ -790,7 +790,7 @@
           cf_left: "Qoladi", cf_pay: "Tasdiqlash va to'lash", cf_buy_lead: "Summa balansingizdan yechiladi va mahsulot darhol beriladi.",
           cf_req_lead: "So'rov adminga yuboriladi — narxni u bilan kelishasiz.", cf_remove_title: "Akkauntni uzish", cf_logout_title: "Chiqish", confirm_title: "Tasdiqlang", confirm_ok: "Tasdiqlash",
           refund_note: "Pul balansingizga qaytarildi",
-          tx_topup: "Balans to'ldirildi", tx_purchase: "Xarid", tx_refund: "Qaytarildi", tx_admin: "Admin tuzatishi",
+          tx_topup: "Balans to'ldirildi", tx_purchase: "Xarid", tx_refund: "Qaytarildi", tx_admin: "Admin tuzatishi", tx_redeem: "Promo kod", tx_bonus: "To'ldirish bonusi",
           no_tx: "Balansda hali harakat yo'q.",
           hist_purchases: "Xaridlar", hist_payments: "To'lovlar", no_purchases: "Hali xarid qilinmagan.\nSotib olgan narsalaringiz shu yerda ko'rinadi.",
           no_payments: "Hali to'lov yo'q.\nBalansga tushgan va balansdan chiqqan pullar shu yerda ko'rinadi.",
@@ -833,7 +833,7 @@
           hist_limits: "Лимиты", hist_viewers: "Кто проверял",
           no_history: "Лимиты ещё не использовались.", no_history_setup: "История лимитов скоро появится здесь.",
           no_viewers: "Пока никто не проверял ваши аккаунты.",
-          src_admin: "Админ", src_purchase: "Покупка", left_n: "осталось {n}",
+          src_admin: "Админ", src_purchase: "Покупка", src_redeem: "Промокод", left_n: "осталось {n}",
           act_server_check: "Проверил сервер", act_full_info: "Получил полную инфо",
           someone: "Пользователь",
           shop_fm: "Почты Firstmail", shop_fm_lead: "Оплата с баланса — почта и пароль откроются сразу.",
@@ -880,7 +880,7 @@
           cf_left: "Останется", cf_pay: "Подтвердить и оплатить", cf_buy_lead: "Сумма спишется с баланса, товар выдаётся сразу.",
           cf_req_lead: "Запрос уйдёт админу — цену согласуете с ним.", cf_remove_title: "Отвязать аккаунт", cf_logout_title: "Выход", confirm_title: "Подтвердите", confirm_ok: "Подтвердить",
           refund_note: "Деньги возвращены на баланс",
-          tx_topup: "Пополнение", tx_purchase: "Покупка", tx_refund: "Возврат", tx_admin: "Корректировка админом",
+          tx_topup: "Пополнение", tx_purchase: "Покупка", tx_refund: "Возврат", tx_admin: "Корректировка админом", tx_redeem: "Промокод", tx_bonus: "Бонус к пополнению",
           no_tx: "Операций по балансу пока нет.",
           hist_purchases: "Покупки", hist_payments: "Платежи", no_purchases: "Покупок пока нет.\nЗдесь появится всё, что вы купили.",
           no_payments: "Платежей пока нет.\nЗдесь появятся поступления на баланс и списания с него.",
@@ -923,7 +923,7 @@
           hist_limits: "Limits", hist_viewers: "Checked by",
           no_history: "No limits used yet.", no_history_setup: "Your limit history will appear here soon.",
           no_viewers: "Nobody has checked your accounts yet.",
-          src_admin: "Admin", src_purchase: "Purchase", left_n: "{n} left",
+          src_admin: "Admin", src_purchase: "Purchase", src_redeem: "Promo code", left_n: "{n} left",
           act_server_check: "Checked server", act_full_info: "Got full info",
           someone: "User",
           shop_fm: "Firstmail mailboxes", shop_fm_lead: "Paid from your balance — the email and password open instantly.",
@@ -970,7 +970,7 @@
           cf_left: "Remaining", cf_pay: "Confirm and pay", cf_buy_lead: "The amount is charged from your balance and the item is delivered instantly.",
           cf_req_lead: "The request goes to the admin — you agree on the price with them.", cf_remove_title: "Remove account", cf_logout_title: "Log out", confirm_title: "Please confirm", confirm_ok: "Confirm",
           refund_note: "Money returned to your balance",
-          tx_topup: "Top-up", tx_purchase: "Purchase", tx_refund: "Refund", tx_admin: "Admin adjustment",
+          tx_topup: "Top-up", tx_purchase: "Purchase", tx_refund: "Refund", tx_admin: "Admin adjustment", tx_redeem: "Promo code", tx_bonus: "Top-up bonus",
           no_tx: "No balance activity yet.",
           hist_purchases: "Purchases", hist_payments: "Payments", no_purchases: "No purchases yet.\nEverything you buy will appear here.",
           no_payments: "No payments yet.\nMoney added to and spent from your balance will appear here.",
@@ -1502,6 +1502,7 @@
         var sub = [];
         if (h.source === "admin") sub.push('<span class="pill accent">' + esc(L("src_admin")) + "</span>");
         if (h.source === "purchase") sub.push('<span class="pill green">' + esc(L("src_purchase")) + "</span>");
+        if (h.source === "redeem") sub.push('<span class="pill green">' + esc(L("src_redeem")) + "</span>");
         sub.push(esc(timeAgo(h.created_at)));
         if (typeof h.remaining === "number") sub.push(esc(L("left_n", { n: h.remaining })));
         var plus = h.delta > 0;

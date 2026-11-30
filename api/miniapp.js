@@ -4,13 +4,14 @@ const path = require("node:path");
 const shop = require("./_shop.js");
 const donat = require("./_donat.js");
 const limitPrices = require("./_limit-prices.js");
+const redeem = require("./_redeem.js");
 const quotaLog = require("./_quota-log.js");
 const walletLib = require("./_wallet.js");
 const cabinetGroups = require("./_cabinet-groups.js");
 const shopOrders = require("./_shop-orders.js");
 const adminAuth = require("./_admin-auth.js");
 const { injectTelegramShell } = require("./_tg-shell.js");
-const { createShopNotifier, buildMainGroupTopupText, buildMainGroupAdminCreditText } = require("./_shop-notify.js");
+const { createShopNotifier, buildMainGroupTopupText, buildMainGroupAdminCreditText, buildTopupCreditedText, topupBonusOf } = require("./_shop-notify.js");
 
 // ---------------------------------------------------------------------------
 // Config (same pattern as api/admin.js)
@@ -159,6 +160,16 @@ module.exports = async function handler(req, res) {
           return handleShopDnPackSave(req, res, body);
         case "shop_dn_pack_delete":
           return handleShopDnPackDelete(req, res, body);
+        case "redeem_list":
+          return handleRedeemList(req, res, body);
+        case "redeem_create":
+          return handleRedeemCreate(req, res, body);
+        case "redeem_set_active":
+          return handleRedeemSetActive(req, res, body);
+        case "redeem_delete":
+          return handleRedeemDelete(req, res, body);
+        case "redeem_uses":
+          return handleRedeemUses(req, res, body);
         case "shop_lp_list":
           return handleShopLpList(req, res, body);
         case "shop_lp_save":
@@ -1373,12 +1384,7 @@ async function handleWalletOverview(req, res) {
       return [];
     });
     for (const item of synced) {
-      await notifyWalletUser(item.user_id, [
-        "✅ <b>Balans to'ldirildi</b>",
-        "",
-        `➕ Tushgan summa: <b>${formatSomText(item.amount)}</b>`,
-        `💳 Joriy balans: <b>${formatSomText(item.balance)}</b>`,
-      ].join("\n"));
+      await notifyWalletUser(item.user_id, buildTopupCreditedText(item.amount, item.balance, topupBonusOf(item)));
       await notifyMainGroupTopup(item.user_id, item.amount);
     }
     const [config, pending, recent, orders] = await Promise.all([
@@ -1644,12 +1650,7 @@ async function handleWalletTopupConfirm(req, res, body) {
     );
     if (!result || !result.ok) return walletError(res, result?.error || "not_matched");
     if (result.status === "credited") {
-      await notifyWalletUser(result.user_id, [
-        "✅ <b>Balans to'ldirildi</b>",
-        "",
-        `➕ Tushgan summa: <b>${formatSomText(result.amount)}</b>`,
-        `💳 Joriy balans: <b>${formatSomText(result.balance)}</b>`,
-      ].join("\n"));
+      await notifyWalletUser(result.user_id, buildTopupCreditedText(result.amount, result.balance, topupBonusOf(result)));
       await notifyMainGroupTopup(result.user_id, result.amount);
     }
     return json(res, 200, { ok: true, data: { status: result.status, balance: result.balance ?? null } });
@@ -1730,6 +1731,109 @@ async function handleShopLpDelete(req, res, body) {
   } catch (e) {
     console.error("[SHOP_LP_DELETE]", e.message);
     return json(res, 500, { ok: false, error: "shop_delete_failed", message: "O'chirishda xatolik" });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Do'kon → Redeem kodlar (supabase/032_redeem_codes.sql, api/_redeem.js)
+// ---------------------------------------------------------------------------
+const REDEEM_ERROR_TEXTS = {
+  kind_invalid: "Kod turini tanlang",
+  amount_invalid: "Miqdor musbat butun son bo'lishi kerak",
+  percent_invalid: "Bonus foizi 1 dan 100 gacha bo'lishi kerak",
+  max_bonus_invalid: "Eng ko'p bonus musbat butun son bo'lishi kerak (so'm)",
+  count_invalid: `Kodlar soni 1 dan ${redeem.REDEEM_LIMITS.maxCodes} gacha bo'lishi kerak`,
+  uses_invalid: "Har bir kod necha kishi uchun — musbat butun son",
+  expiry_invalid: "Muddat noto'g'ri",
+  expiry_past: "Muddat kelajakdagi vaqt bo'lishi kerak",
+  custom_code_single: "O'z kodingizni faqat bitta kod yaratishda yozish mumkin",
+  custom_code_invalid: "Kod 4–32 ta harf yoki raqamdan iborat bo'lishi kerak",
+  code_taken: "Bu kod allaqachon bor",
+  code_generation_failed: "Kod yaratib bo'lmadi, qayta urinib ko'ring",
+  code_used: "Ishlatilgan kodni o'chirib bo'lmaydi — uni o'chirib qo'ying (nofaol)",
+  not_found: "Kod topilmadi",
+};
+
+function redeemErrorResponse(res, error) {
+  const status = error === "not_found" ? 404 : 400;
+  return json(res, status, { ok: false, error, message: REDEEM_ERROR_TEXTS[error] || error });
+}
+
+// 032 migratsiyasi ishlatilmagan bo'lsa — panelda aniq xabar.
+function redeemFailure(res, label, e) {
+  console.error(`[REDEEM_${label}]`, e.message);
+  if (/redeem_codes|redeem_uses|PGRST205|42P01/.test(String(e.message))) {
+    return json(res, 503, { ok: false, error: "redeem_unavailable", message: "Supabase'da 032_redeem_codes.sql ni ishga tushiring" });
+  }
+  return json(res, 500, { ok: false, error: "redeem_failed", message: "Server xatosi" });
+}
+
+function getRedeemStore() {
+  return redeem.createRedeemStore((reqPath, options) => supabaseRequest(reqPath, options));
+}
+
+async function handleRedeemList(req, res) {
+  if (!(await requireAuth(req, res))) return;
+  try {
+    return json(res, 200, { ok: true, data: { codes: await getRedeemStore().list() } });
+  } catch (e) {
+    return redeemFailure(res, "LIST", e);
+  }
+}
+
+async function handleRedeemCreate(req, res, body) {
+  if (!(await requireAuth(req, res))) return;
+  try {
+    const result = await getRedeemStore().create(
+      {
+        kind: body.kind,
+        amount: body.amount,
+        max_bonus: body.max_bonus,
+        count: body.count,
+        max_uses: body.max_uses,
+        expires_at: body.expires_at,
+        note: body.note,
+        code: body.code,
+      },
+      { createdBy: "admin_panel" }
+    );
+    if (!result.ok) return redeemErrorResponse(res, result.error);
+    return json(res, 200, { ok: true, data: { batch_id: result.batch_id, codes: result.codes } });
+  } catch (e) {
+    return redeemFailure(res, "CREATE", e);
+  }
+}
+
+async function handleRedeemSetActive(req, res, body) {
+  if (!(await requireAuth(req, res))) return;
+  try {
+    const result = await getRedeemStore().setActive(body.id, body.active === true || body.active === "true");
+    if (!result.ok) return redeemErrorResponse(res, result.error);
+    return json(res, 200, { ok: true, data: { code: result.code } });
+  } catch (e) {
+    return redeemFailure(res, "SET_ACTIVE", e);
+  }
+}
+
+async function handleRedeemDelete(req, res, body) {
+  if (!(await requireAuth(req, res))) return;
+  try {
+    const result = await getRedeemStore().remove(body.id);
+    if (!result.ok) return redeemErrorResponse(res, result.error);
+    return json(res, 200, { ok: true });
+  } catch (e) {
+    return redeemFailure(res, "DELETE", e);
+  }
+}
+
+async function handleRedeemUses(req, res, body) {
+  if (!(await requireAuth(req, res))) return;
+  try {
+    const result = await getRedeemStore().uses(body.id);
+    if (!result.ok) return redeemErrorResponse(res, result.error);
+    return json(res, 200, { ok: true, data: { uses: result.uses } });
+  } catch (e) {
+    return redeemFailure(res, "USES", e);
   }
 }
 

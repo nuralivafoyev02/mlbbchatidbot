@@ -28,6 +28,7 @@ const {
   buildFirstmailBuyText,
   buildWalletSaleText,
   buildTopupCreditedText,
+  topupBonusOf,
   buildMainGroupSaleText,
   buildMainGroupTopupText,
   buildDeviceLogoutDoneText,
@@ -1205,7 +1206,7 @@ function walletUnavailable(res, error, label) {
 async function syncUserTopups(config, wallet, user) {
   const credited = await wallet.syncRecentTopups({ userId: user.id, limit: 5 });
   for (const item of credited) {
-    await notifyTopupCredited(config, user, { pay_amount: item.amount }, item.balance);
+    await notifyTopupCredited(config, user, { pay_amount: item.amount }, item.balance, topupBonusOf(item));
   }
 }
 
@@ -1251,7 +1252,7 @@ async function handleTopupCheck(res, { config, user, body }) {
   }
 
   if (result.credited) {
-    await notifyTopupCredited(config, user, result.topup, result.balance);
+    await notifyTopupCredited(config, user, result.topup, result.balance, topupBonusOf(result));
   }
   return json(res, result.ok ? 200 : result.error === "not_found" ? 404 : 502, result);
 }
@@ -1280,7 +1281,7 @@ async function handleHamyonCallback(req, res, config) {
 
   console.log("[WALLET_HAMYON_CALLBACK]", fields.status || "-", fields.payment_id || "-", outcome.httpStatus, outcome.status || "-");
   if (outcome.credited && outcome.userId) {
-    await notifyTopupCredited(config, { id: outcome.userId }, { pay_amount: outcome.amount }, outcome.result?.balance);
+    await notifyTopupCredited(config, { id: outcome.userId }, { pay_amount: outcome.amount }, outcome.result?.balance, topupBonusOf(outcome.result));
   }
   if (outcome.httpStatus !== 200) {
     return json(res, outcome.httpStatus, { error: "rejected" });
@@ -1298,7 +1299,7 @@ function parseFormBody(body) {
 }
 
 // Foydalanuvchiga bot orqali "balans to'ldirildi" xabari (best effort).
-async function notifyTopupCredited(config, user, topup, balance) {
+async function notifyTopupCredited(config, user, topup, balance, bonus = null) {
   if (!config.botToken) return;
   try {
     await fetch(`https://api.telegram.org/bot${config.botToken}/sendMessage`, {
@@ -1307,7 +1308,7 @@ async function notifyTopupCredited(config, user, topup, balance) {
       body: JSON.stringify({
         chat_id: String(user.id),
         // ✅ ➕ 💳 — premium (custom) emoji ko'rinishida (api/emojis.json).
-        text: enrichPremiumEmojis(buildTopupCreditedText(topup.paid_amount || topup.pay_amount, balance)),
+        text: enrichPremiumEmojis(buildTopupCreditedText(topup.paid_amount || topup.pay_amount, balance, bonus)),
         parse_mode: "HTML",
       }),
     });

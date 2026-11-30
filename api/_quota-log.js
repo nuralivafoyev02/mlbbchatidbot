@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 const QUOTA_KINDS = Object.freeze(["full_info", "reset_pw"]);
-const QUOTA_SOURCES = Object.freeze(["use", "admin", "purchase"]);
+const QUOTA_SOURCES = Object.freeze(["use", "admin", "purchase", "redeem"]);
 
 // "someone@gmail.com" -> "so•••@gmail.com" — tarixda pochta to'liq saqlanmaydi.
 function maskEmail(email) {

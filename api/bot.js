@@ -160,6 +160,7 @@ const shop = require("./_shop.js");
 const arena = require("./_mlbb-arena.js");
 const quotaLog = require("./_quota-log.js");
 const limitPrices = require("./_limit-prices.js");
+const redeemLib = require("./_redeem.js");
 const tgButtons = require("./_tg-buttons.js");
 const { withCabinetLaunchTokens } = require("./_cabinet-launch.js");
 const { buildWalletSaleText, buildMainGroupSaleText } = require("./_shop-notify.js");
@@ -1173,6 +1174,11 @@ async function handleMessage(message, updateMeta = {}) {
     return;
   }
 
+  if (isCommand(text, "redeem")) {
+    await handleRedeemCommand(chatId, user, stripCommand(text, "redeem"));
+    return;
+  }
+
   if (isCommand(text, "limit_fullinfo")) {
     if (!isAdmin(user.id)) {
       await sendMessage(chatId, getUnknownText(getUserLang(user.id)), mainKeyboard(user));
@@ -1335,6 +1341,11 @@ async function handleMessage(message, updateMeta = {}) {
       msg += "Hozirda hech qanday guruh majburiy emas.\n\nGuruhni o'rnatish uchun uning ID sini (yoki @username) yuboring. Eslatma: Bot o'sha guruh yoki kanalda admin bo'lishi shart!";
     }
     await sendMessage(chatId, msg, mainKeyboard(user));
+    return;
+  }
+
+  if (getUserMode(user.id) === "redeem") {
+    await handleRedeemCommand(chatId, user, text);
     return;
   }
 
@@ -3823,6 +3834,84 @@ async function handleFullInfoRequest(chatId, input, user = {}, options = {}) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// /redeem <kod> — promo kod (supabase/032_redeem_codes.sql, api/_redeem.js).
+// Kod istalgan ortiqcha belgi bilan yozilishi mumkin ("/redeem [abcde-fghjk]").
+// Faqat /redeem yuborilsa — keyingi xabar kod sifatida qabul qilinadi.
+// ---------------------------------------------------------------------------
+const REDEEM_ERRORS = new Set([
+  "not_found",
+  "inactive",
+  "expired",
+  "exhausted",
+  "already_used",
+  "bonus_pending",
+  "user_not_found",
+  "too_many_attempts",
+]);
+
+function formatTashkentDateTime(value) {
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return "";
+  const d = new Date(ms + 5 * 60 * 60 * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+function buildRedeemSuccessText(result, lang) {
+  const som = (value) => formatShopSom(value, lang);
+  const lines = [t("redeem_ok_title", lang), ""];
+  if (result.kind === "full_info" || result.kind === "reset_pw") {
+    lines.push(t(`redeem_ok_${result.kind}`, lang, { amount: result.amount, remaining: result.remaining ?? "—" }));
+  } else if (result.kind === "balance") {
+    lines.push(t("redeem_ok_balance", lang, { amount: som(result.amount), balance: som(result.balance) }));
+  } else {
+    lines.push(t("redeem_ok_bonus", lang, { percent: result.amount }));
+    if (result.max_bonus) lines.push(t("redeem_ok_bonus_max", lang, { max: som(result.max_bonus) }));
+    if (result.expires_at) lines.push(t("redeem_ok_bonus_until", lang, { date: formatTashkentDateTime(result.expires_at) }));
+  }
+  return lines.join("\n");
+}
+
+async function handleRedeemCommand(chatId, user, input) {
+  const lang = getUserLang(user.id);
+  const code = redeemLib.normalizeRedeemCode(input);
+
+  if (!code) {
+    rememberUserMode(user.id, "redeem");
+    await sendMessage(chatId, t("redeem_prompt", lang), mainKeyboard(user));
+    return;
+  }
+
+  if (getUserMode(user.id) === "redeem") clearUserMode(user.id);
+
+  if (!isSupabaseConfigured()) {
+    await sendMessage(chatId, t("redeem_err_unavailable", lang), mainKeyboard(user));
+    return;
+  }
+
+  let result;
+  try {
+    result = await supabaseRpc("redeem_apply", { p_user_id: toPgBigint(user.id), p_code: code });
+  } catch (error) {
+    console.error("[REDEEM_APPLY_ERROR]", error.message);
+    result = null;
+  }
+
+  if (!result || result.ok !== true) {
+    const error = result?.error === "invalid_code" ? "not_found" : result?.error;
+    const key = REDEEM_ERRORS.has(error) ? `redeem_err_${error}` : "redeem_err_unavailable";
+    await sendMessage(chatId, t(key, lang), mainKeyboard(user));
+    return;
+  }
+
+  console.log("[REDEEM_OK]", user.id, result.kind, result.amount);
+  const markup = result.kind === "topup_bonus"
+    ? { inline_keyboard: [[shopTopupButton(lang, chatId)]] }
+    : mainKeyboard(user);
+  await sendMessage(chatId, buildRedeemSuccessText(result, lang), markup);
+}
+
 async function handleLimitFullInfoCommand(chatId, user, input) {
   const args = String(input || "").trim().split(/\s+/).filter(Boolean);
   const targetUserId = (args[0] || "").replace(/^@/, "");
@@ -5765,6 +5854,7 @@ function getCommandsText(user = {}) {
     t("cmd_check", lang),
     t("cmd_full_info", lang),
     t("cmd_reset_pw", lang),
+    t("cmd_redeem", lang),
     t("cmd_feedback", lang),
     t("cmd_language", lang),
   ];
@@ -5803,6 +5893,7 @@ function buildBotCommands(lang) {
     { command: "check", description: "Region nikname aniqlash🤓" },
     { command: "fullinfo", description: "Akkaunt to\u02BBliq malumotini chiqarish🤓" },
     { command: "resetpw", description: "Parolni tiklash🤓" },
+    { command: "redeem", description: "Promo kodni ishlatish🎁" },
     { command: "language", description: "Til almashtirish🤓" },
     { command: "feedback", description: "Fikr izoh yozish🌐" },
     { command: "help", description: "Foydalanish yo\u02BBriqnomasi🤓" },

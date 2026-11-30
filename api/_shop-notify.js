@@ -264,13 +264,23 @@ function buildChangeEmailDoneText(lang, { oldEmail, newEmail, price, balance }) 
   }).join("\n");
 }
 
-function buildTopupCreditedText(amount, balance) {
+// bonus — { amount, percent } (redeem kodidagi top-up bonusi), bo'lmasa null.
+function buildTopupCreditedText(amount, balance, bonus = null) {
+  const bonusAmount = Number(bonus?.amount) || 0;
   return [
     "✅ <b>Balans to'ldirildi</b>",
     "",
     `➕ Tushgan summa: <b>${escapeHtml(formatSom(amount))}</b>`,
+    bonusAmount > 0
+      ? `🎁 Bonus${bonus.percent ? ` (${escapeHtml(String(bonus.percent))}%)` : ""}: <b>+${escapeHtml(formatSom(bonusAmount))}</b>`
+      : "",
     `💳 Joriy balans: <b>${escapeHtml(formatSom(balance))}</b>`,
-  ].join("\n");
+  ].filter(Boolean).join("\n");
+}
+
+function topupBonusOf(result) {
+  const amount = Number(result?.bonus) || 0;
+  return amount > 0 ? { amount, percent: Number(result.bonus_percent) || null } : null;
 }
 
 // deps: { botToken, requestFn (Supabase REST), fetchFn? }
@@ -408,6 +418,7 @@ module.exports = {
   buildMainGroupAdminCreditText,
   buildMainGroupTopupText,
   buildTopupCreditedText,
+  topupBonusOf,
   maskEmail,
   buildWalletSaleText,
   createShopNotifier,

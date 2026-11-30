@@ -2962,6 +2962,94 @@
       background: linear-gradient(135deg, var(--accent), #8b5cf6)
     }
 
+    .shop-cat.redeem {
+      background: linear-gradient(135deg, rgba(236, 72, 153, 0.16), rgba(245, 158, 11, 0.08)), var(--surface);
+      border-color: rgba(236, 72, 153, 0.3)
+    }
+
+    .shop-cat.redeem .shop-cat-icon {
+      background: linear-gradient(135deg, var(--pink), #f59e0b);
+      box-shadow: 0 6px 18px rgba(236, 72, 153, 0.35)
+    }
+
+    .rd-kinds {
+      grid-template-columns: repeat(2, 1fr)
+    }
+
+    .rd-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.5px
+    }
+
+    .rd-pill {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      vertical-align: middle
+    }
+
+    .rd-pill.active { background: rgba(16, 185, 129, 0.16); color: var(--green) }
+    .rd-pill.expired, .rd-pill.exhausted { background: rgba(245, 158, 11, 0.16); color: #f59e0b }
+    .rd-pill.inactive { background: rgba(239, 68, 68, 0.16); color: var(--red) }
+
+    .rd-item-off {
+      opacity: 0.55
+    }
+
+    .rd-result {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 6px 0 4px
+    }
+
+    .rd-result button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer
+    }
+
+    .rd-info {
+      font-size: 12.5px;
+      color: var(--text2);
+      line-height: 1.6;
+      margin-bottom: 10px
+    }
+
+    .rd-info b {
+      color: var(--text)
+    }
+
+    .rd-uses {
+      max-height: 220px;
+      overflow-y: auto;
+      font-size: 12.5px;
+      border-top: 1px solid var(--card-border);
+      margin-top: 6px;
+      padding-top: 6px
+    }
+
+    .rd-uses div {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 0;
+      color: var(--text2)
+    }
+
     .lp-hit-row {
       display: flex;
       align-items: center;
@@ -3535,6 +3623,14 @@
             </div>
             <i class="bi bi-chevron-right shop-cat-arrow"></i>
           </div>
+          <div class="shop-cat redeem" onclick="openRedeem()">
+            <div class="shop-cat-icon"><i class="bi bi-ticket-perforated"></i></div>
+            <div class="shop-cat-body">
+              <div class="shop-cat-title">Redeem kodlar</div>
+              <div class="shop-cat-meta" id="shopRdMeta">Yuklanmoqda...</div>
+            </div>
+            <i class="bi bi-chevron-right shop-cat-arrow"></i>
+          </div>
           <div class="shop-cat devlogout" onclick="openDeviceLogout()">
             <div class="shop-cat-icon"><i class="bi bi-phone-flip"></i></div>
             <div class="shop-cat-body">
@@ -3601,6 +3697,26 @@
             <button class="refresh-btn" style="margin:0" onclick="loadLimitPrices()"><i class="bi bi-arrow-clockwise"></i></button>
           </div>
           <div id="lpList"></div>
+          <div style="height:70px"></div>
+        </div>
+
+        <!-- Redeem kodlar -->
+        <div id="shopRedeem" style="display:none">
+          <div class="shop-title-row">
+            <button class="shop-back" onclick="closeRedeem()" aria-label="Orqaga"><i class="bi bi-chevron-left"></i></button>
+            <h2><i class="bi bi-ticket-perforated"></i> Redeem kodlar</h2>
+            <button class="refresh-btn" style="margin:0" onclick="loadRedeem()"><i class="bi bi-arrow-clockwise"></i></button>
+          </div>
+          <div class="shop-counters" id="rdCounters">
+            <div class="shop-counter active" data-filter="all" onclick="setRdFilter('all')"><b id="rdCountAll">0</b><span>Hammasi</span></div>
+            <div class="shop-counter green" data-filter="active" onclick="setRdFilter('active')"><b id="rdCountActive">0</b><span>Faol</span></div>
+            <div class="shop-counter red" data-filter="done" onclick="setRdFilter('done')"><b id="rdCountDone">0</b><span>Tugagan</span></div>
+          </div>
+          <div id="rdList"></div>
+          <div class="hint" style="font-size:11px;color:var(--text2);margin-top:6px;padding:0 4px">
+            Foydalanuvchi botda <b>/redeem KOD</b> yozadi (probel, chiziqcha va boshqa belgilar bo'lsa ham ishlaydi).
+            Bitta odam bitta kodni faqat bir marta ishlata oladi. Top-up bonusi keyingi muvaffaqiyatli to'ldirishga qo'shiladi.
+          </div>
           <div style="height:70px"></div>
         </div>
 
@@ -4384,6 +4500,76 @@
     </div>
   </div>
 
+  <!-- Redeem: yangi kod(lar) -->
+  <div class="modal-overlay" id="rdModal">
+    <div class="modal">
+      <div class="modal-handle"></div>
+      <h2>Redeem kod yaratish</h2>
+      <div class="modal-field">
+        <label>Nima beradi</label>
+        <div class="lp-kinds rd-kinds" id="rdKinds">
+          <button type="button" data-kind="full_info" onclick="setRdKind('full_info')"><i class="bi bi-file-earmark-text"></i>To'liq ma'lumot</button>
+          <button type="button" data-kind="reset_pw" onclick="setRdKind('reset_pw')"><i class="bi bi-key"></i>Parol tiklash</button>
+          <button type="button" data-kind="balance" onclick="setRdKind('balance')"><i class="bi bi-wallet2"></i>Balans (so'm)</button>
+          <button type="button" data-kind="topup_bonus" onclick="setRdKind('topup_bonus')"><i class="bi bi-percent"></i>Top-up bonus</button>
+        </div>
+      </div>
+      <div class="modal-field">
+        <label id="rdAmountLabel">Miqdor (ta)</label>
+        <input type="text" id="rdAmount" inputmode="numeric" placeholder="Masalan: 5">
+        <div class="hint" id="rdAmountHint"></div>
+      </div>
+      <div class="modal-field" id="rdMaxBonusField">
+        <label>Eng ko'p bonus, so'm (ixtiyoriy)</label>
+        <input type="text" id="rdMaxBonus" inputmode="numeric" placeholder="Masalan: 20000">
+      </div>
+      <div class="modal-field">
+        <label>Kodlar soni (1–10)</label>
+        <input type="text" id="rdCount" inputmode="numeric" value="1">
+        <div class="hint">Har bir kod alohida va bir-biriga o'xshamaydi.</div>
+      </div>
+      <div class="modal-field">
+        <label>Har bir kod necha kishi uchun</label>
+        <input type="text" id="rdUses" inputmode="numeric" value="1">
+        <div class="hint" id="rdUsesHint"></div>
+      </div>
+      <div class="modal-field">
+        <label>Muddat (ixtiyoriy)</label>
+        <input type="datetime-local" id="rdExpiry">
+        <div class="hint">Bo'sh qoldirilsa — muddatsiz.</div>
+      </div>
+      <div class="modal-field" id="rdCustomField">
+        <label>O'z kodingiz (ixtiyoriy)</label>
+        <input type="text" id="rdCustom" placeholder="Masalan: BAYRAM2026" maxlength="40" autocomplete="off" style="text-transform:uppercase">
+        <div class="hint">Faqat bitta kod yaratishda. Bo'sh qoldirilsa — tasodifiy kod.</div>
+      </div>
+      <div class="modal-field">
+        <label>Izoh (ixtiyoriy, faqat panelda)</label>
+        <input type="text" id="rdNote" placeholder="Masalan: Telegram kanal giveaway" maxlength="200">
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeRdForm()">Bekor qilish</button>
+        <button class="btn-save" id="rdSaveBtn" onclick="saveRd()"><i class="bi bi-magic"></i> Yaratish</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Redeem: yaratilgan kodlar / bitta kod tafsiloti -->
+  <div class="modal-overlay" id="rdViewModal">
+    <div class="modal">
+      <div class="modal-handle"></div>
+      <h2 id="rdViewTitle">Kodlar</h2>
+      <div class="rd-info" id="rdViewInfo"></div>
+      <div class="rd-result" id="rdViewCodes"></div>
+      <div id="rdViewUses"></div>
+      <div class="dn-delete-row" id="rdViewActions" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeRdView()">Yopish</button>
+        <button class="btn-save" id="rdCopyAllBtn" onclick="copyRdAll()"><i class="bi bi-clipboard"></i> Nusxalash</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Do'kon qo'shish tugmasi (Firstmail / o'yin / paket / limit) -->
   <button class="shop-fab" id="shopFab" onclick="onShopFab()" aria-label="Qo'shish"><span style="margin-top:-3px;font-weight:300">+</span></button>
 
@@ -4655,6 +4841,7 @@
           if (fmView === "list") reloadFirstmailsKeepingPosition();
           else if (dnView !== "none") loadDonat();
           else if (lpView) loadLimitPrices();
+          else if (rdView) loadRedeem();
           else if (dlView) loadDeviceLogout();
           else loadShopSummary();
         }
@@ -6297,6 +6484,7 @@
       var fmView = "home";
       var dnView = "none"; // "none" | "games" | "game" — Donat bo'limi
       var lpView = false; // Limit narxlari bo'limi ochiqmi
+      var rdView = false; // Redeem kodlar bo'limi ochiqmi
       var dlView = false; // Qurilmalardan chiqish bo'limi ochiqmi
       var wlView = false; // Balans va to'lovlar bo'limi ochiqmi
       var fmLoading = false;
@@ -6312,7 +6500,7 @@
       function updateShopFab() {
         var fab = document.getElementById("shopFab");
         if (!fab) return;
-        fab.classList.toggle("visible", currentTab === "Shop" && (fmView === "list" || dnView !== "none" || lpView));
+        fab.classList.toggle("visible", currentTab === "Shop" && (fmView === "list" || dnView !== "none" || lpView || rdView));
       }
 
       function onShopFab() {
@@ -6320,6 +6508,7 @@
         else if (dnView === "game") openDnPackForm();
         else if (dnView === "games") openDnGameForm();
         else if (lpView) openLpForm();
+        else if (rdView) openRdForm();
       }
       window.onShopFab = onShopFab;
 
@@ -6356,6 +6545,7 @@
       function loadShopSummary() {
         loadDonat();
         loadLimitPrices();
+        loadRedeem();
         loadDeviceLogout();
         api("shop_fm_list", { limit: 0 }).then(function (result) {
           if (result.ok && result.data) {
@@ -7167,7 +7357,7 @@
       var wlModalAction = null;
       var WL_TOPUP_STATUS = { pending: "Kutilmoqda", paid: "To'landi", expired: "Muddati o'tdi", cancelled: "Bekor qilindi" };
       var WL_ORDER_STATUS = { pending: "Kutilmoqda", done: "Bajarildi", cancelled: "Bekor", refunded: "Qaytarildi" };
-      var WL_TX = { topup: "To'ldirish", purchase: "Xarid", refund: "Qaytarish", admin: "Admin" };
+      var WL_TX = { topup: "To'ldirish", purchase: "Xarid", refund: "Qaytarish", admin: "Admin", redeem: "Promo kod", bonus: "Bonus" };
 
       function wlTime(iso) {
         if (!iso) return "";
@@ -8153,6 +8343,361 @@
 
       document.getElementById("lpModal").addEventListener("click", function (e) {
         if (e.target === e.currentTarget) { hapticLight(); closeLpForm(); }
+      });
+
+
+      /* -----------------------------------------------------------------------
+         Do'kon → Redeem kodlar (botda /redeem KOD)
+      ----------------------------------------------------------------------- */
+      var RD_KINDS = {
+        full_info: { label: "To'liq ma'lumot", icon: "file-earmark-text", amountLabel: "Miqdor (ta)", hint: "Kodni kiritgan har bir kishining limitiga shuncha qo'shiladi.", ph: "Masalan: 5" },
+        reset_pw: { label: "Parol tiklash", icon: "key", amountLabel: "Miqdor (ta)", hint: "Kodni kiritgan har bir kishining limitiga shuncha qo'shiladi.", ph: "Masalan: 3" },
+        balance: { label: "Balans", icon: "wallet2", amountLabel: "Summa (so'm)", hint: "Kodni kiritgan har bir kishining balansiga shuncha so'm qo'shiladi.", ph: "Masalan: 5000" },
+        topup_bonus: { label: "Top-up bonus", icon: "percent", amountLabel: "Bonus foizi (1–100)", hint: "Keyingi muvaffaqiyatli to'ldirishga shuncha % qo'shiladi (masalan 50 000 → +10% = 5 000).", ph: "Masalan: 10" }
+      };
+      var RD_STATUS = { active: "Faol", expired: "Muddati o'tgan", exhausted: "Tugagan", inactive: "O'chirilgan" };
+      var rdItems = [];
+      var rdLoaded = false;
+      var rdRequestSeq = 0;
+      var rdKind = "full_info";
+      var rdFilter = "all";
+      var rdShown = []; // rdViewModal'dagi kodlar (nusxalash uchun)
+      var rdCurrent = null;
+      var rdDeleteArmed = false;
+      var rdDeleteTimer = null;
+
+      function rdValueText(item) {
+        if (item.kind === "balance") return "+" + formatSom(item.amount);
+        if (item.kind === "topup_bonus") return "+" + item.amount + "%";
+        return "+" + item.amount + " ta";
+      }
+
+      function rdWhatText(item) {
+        var meta = RD_KINDS[item.kind] || RD_KINDS.full_info;
+        var text = meta.label + " " + rdValueText(item);
+        if (item.kind === "topup_bonus" && item.max_bonus) text += " (ko'pi " + formatSom(item.max_bonus) + ")";
+        return text;
+      }
+
+      function rdDate(iso) {
+        if (!iso) return "";
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return "";
+        var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+        return pad(d.getDate()) + "." + pad(d.getMonth() + 1) + "." + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+      }
+
+      function updateRdMeta() {
+        var meta = document.getElementById("shopRdMeta");
+        if (!meta) return;
+        var active = rdItems.filter(function (i) { return i.status === "active"; }).length;
+        meta.textContent = rdItems.length ? active + " ta faol · jami " + rdItems.length : "Hali kod yaratilmagan";
+      }
+
+      function loadRedeem() {
+        var seq = ++rdRequestSeq;
+        if (!rdLoaded && rdView) document.getElementById("rdList").innerHTML = buildFmSkeleton();
+        api("redeem_list", {}).then(function (result) {
+          if (seq !== rdRequestSeq) return;
+          if (!result.ok || !result.data) {
+            document.getElementById("shopRdMeta").textContent = result.error === "redeem_unavailable" ? "032 migratsiyasini ishga tushiring" : "Ma'lumotni yuklab bo'lmadi";
+            if (rdView) showToast("❌ " + (result.message || "Yuklab bo'lmadi"), "error");
+            return;
+          }
+          rdLoaded = true;
+          rdItems = result.data.codes || [];
+          updateRdMeta();
+          if (rdView) renderRedeem();
+        }).catch(function () {
+          if (seq !== rdRequestSeq) return;
+          document.getElementById("shopRdMeta").textContent = "Server bilan bog'lanishda xatolik";
+          if (rdView) showToast("❌ Server bilan bog'lanishda xatolik", "error");
+        });
+      }
+      window.loadRedeem = loadRedeem;
+
+      function showRdView(open) {
+        rdView = open;
+        document.getElementById("shopHome").style.display = open ? "none" : "block";
+        document.getElementById("shopRedeem").style.display = open ? "block" : "none";
+        updateShopFab();
+        if (open) renderRedeem();
+      }
+
+      function openRedeem() { hapticLight(); showRdView(true); loadRedeem(); }
+      window.openRedeem = openRedeem;
+      function closeRedeem() { hapticLight(); showRdView(false); }
+      window.closeRedeem = closeRedeem;
+
+      function setRdFilter(filter) {
+        rdFilter = filter;
+        document.querySelectorAll("#rdCounters .shop-counter").forEach(function (el) {
+          el.classList.toggle("active", el.getAttribute("data-filter") === filter);
+        });
+        renderRedeem();
+      }
+      window.setRdFilter = setRdFilter;
+
+      function renderRedeem() {
+        var list = document.getElementById("rdList");
+        var active = rdItems.filter(function (i) { return i.status === "active"; });
+        document.getElementById("rdCountAll").textContent = rdItems.length;
+        document.getElementById("rdCountActive").textContent = active.length;
+        document.getElementById("rdCountDone").textContent = rdItems.length - active.length;
+        var items = rdItems.filter(function (i) {
+          return rdFilter === "all" || (rdFilter === "active" ? i.status === "active" : i.status !== "active");
+        });
+        if (!items.length) {
+          list.innerHTML = '<div class="empty"><div class="empty-icon"><i class="bi bi-ticket-perforated"></i></div><div class="empty-text">' +
+            (!rdLoaded ? "Yuklanmoqda..." : rdItems.length ? "Bu bo'limda kod yo'q." : "Hali kod yaratilmagan.<br>Pastdagi <b>+</b> tugmasini bosing.") + "</div></div>";
+          return;
+        }
+        var html = "";
+        var lastBatch = null;
+        items.forEach(function (item) {
+          if (item.batch_id !== lastBatch) {
+            lastBatch = item.batch_id;
+            var batchSize = rdItems.filter(function (i) { return i.batch_id === item.batch_id; }).length;
+            html += '<div class="lp-group-title"><i class="bi bi-' + (RD_KINDS[item.kind] || RD_KINDS.full_info).icon + '"></i>' +
+              esc(rdWhatText(item)) + (batchSize > 1 ? " · " + batchSize + " ta kod" : "") +
+              (item.note ? " · " + esc(item.note) : "") + "</div>";
+          }
+          var sub = item.used_count + " / " + item.max_uses + " ishlatildi" +
+            (item.expires_at ? " · " + rdDate(item.expires_at) + " gacha" : " · muddatsiz");
+          html += '<div class="fm-item' + (item.status === "active" ? "" : " rd-item-off") + '" data-rid="' + esc(item.id) + '">' +
+            '<div class="fm-avatar"><i class="bi bi-ticket-perforated"></i></div>' +
+            '<div class="fm-body"><div class="fm-email rd-code">' + esc(item.display) +
+            '<span class="rd-pill ' + esc(item.status) + '">' + esc(RD_STATUS[item.status] || item.status) + "</span></div>" +
+            '<div class="fm-meta">' + esc(sub) + "</div></div>" +
+            '<div class="fm-price">' + esc(rdValueText(item)) + "</div></div>";
+        });
+        list.innerHTML = html;
+        list.querySelectorAll(".fm-item[data-rid]").forEach(function (el) {
+          el.addEventListener("click", function () {
+            var id = Number(el.getAttribute("data-rid"));
+            for (var i = 0; i < rdItems.length; i++) if (rdItems[i].id === id) openRdDetail(rdItems[i]);
+          });
+        });
+      }
+
+      function setRdKind(kind) {
+        rdKind = RD_KINDS[kind] ? kind : "full_info";
+        var meta = RD_KINDS[rdKind];
+        document.querySelectorAll("#rdKinds button").forEach(function (b) {
+          b.classList.toggle("active", b.getAttribute("data-kind") === rdKind);
+        });
+        document.getElementById("rdAmountLabel").textContent = meta.amountLabel;
+        document.getElementById("rdAmount").placeholder = meta.ph;
+        document.getElementById("rdAmountHint").textContent = meta.hint;
+        document.getElementById("rdMaxBonusField").style.display = rdKind === "topup_bonus" ? "block" : "none";
+        updateRdHints();
+      }
+      window.setRdKind = setRdKind;
+
+      function rdNum(id) {
+        return Number(String(document.getElementById(id).value || "").replace(/\s+/g, ""));
+      }
+
+      function updateRdHints() {
+        var count = rdNum("rdCount") || 1;
+        var uses = rdNum("rdUses") || 1;
+        var amount = rdNum("rdAmount");
+        var hint = count + " ta kod × " + uses + " kishi = " + (count * uses) + " marta ishlatiladi.";
+        if (rdKind === "balance" && amount > 0) hint += " Jami ko'pi bilan " + formatSom(amount * count * uses) + " beriladi.";
+        document.getElementById("rdUsesHint").textContent = hint;
+        document.getElementById("rdCustomField").style.display = count === 1 ? "block" : "none";
+      }
+      ["rdCount", "rdUses", "rdAmount"].forEach(function (id) {
+        document.getElementById(id).addEventListener("input", updateRdHints);
+      });
+
+      function openRdForm() {
+        ["rdAmount", "rdMaxBonus", "rdExpiry", "rdCustom", "rdNote"].forEach(function (id) { document.getElementById(id).value = ""; });
+        document.getElementById("rdCount").value = "1";
+        document.getElementById("rdUses").value = "1";
+        setRdKind(rdKind);
+        document.getElementById("rdModal").classList.add("open");
+        setTimeout(function () { document.getElementById("rdAmount").focus(); }, 320);
+      }
+
+      function closeRdForm() { document.getElementById("rdModal").classList.remove("open"); }
+      window.closeRdForm = closeRdForm;
+
+      function saveRd() {
+        var btn = document.getElementById("rdSaveBtn");
+        var expiryRaw = document.getElementById("rdExpiry").value;
+        var expiry = "";
+        if (expiryRaw) {
+          var d = new Date(expiryRaw); // brauzer vaqti (Toshkent) bo'yicha
+          if (isNaN(d.getTime())) { showToast("⚠️ Muddat noto'g'ri", "warning"); return; }
+          if (d.getTime() <= Date.now()) { showToast("⚠️ Muddat kelajakdagi vaqt bo'lishi kerak", "warning"); return; }
+          expiry = d.toISOString();
+        }
+        var count = document.getElementById("rdCount").value.trim();
+        var body = {
+          kind: rdKind,
+          amount: document.getElementById("rdAmount").value.trim(),
+          max_bonus: rdKind === "topup_bonus" ? document.getElementById("rdMaxBonus").value.trim() : "",
+          count: count,
+          max_uses: document.getElementById("rdUses").value.trim(),
+          expires_at: expiry,
+          code: count === "1" ? document.getElementById("rdCustom").value.trim() : "",
+          note: document.getElementById("rdNote").value.trim()
+        };
+        if (!body.amount) { showToast("⚠️ Miqdorni kiriting", "warning"); return; }
+        setSaveBusy(btn, true);
+        api("redeem_create", body).then(function (result) {
+          setSaveBusy(btn, false);
+          if (!result.ok || !result.data) { showToast("❌ " + (result.message || "Xatolik"), "error"); return; }
+          closeRdForm();
+          showToast("✅ " + result.data.codes.length + " ta kod yaratildi", "success");
+          openRdResult(result.data.codes);
+          loadRedeem();
+        }).catch(function () {
+          setSaveBusy(btn, false);
+          showToast("❌ Server bilan bog'lanishda xatolik", "error");
+        });
+      }
+      window.saveRd = saveRd;
+
+      function rdInfoHtml(item) {
+        return "<b>" + esc(rdWhatText(item)) + "</b><br>" +
+          "Har bir kod: <b>" + item.max_uses + "</b> kishi uchun · " +
+          (item.expires_at ? "<b>" + esc(rdDate(item.expires_at)) + "</b> gacha" : "muddatsiz") +
+          (item.note ? "<br>📝 " + esc(item.note) : "");
+      }
+
+      function rdCodesHtml(codes) {
+        return codes.map(function (c, i) {
+          return '<button type="button" data-ci="' + i + '"><span class="rd-code">' + esc(c.display) + '</span><i class="bi bi-clipboard"></i></button>';
+        }).join("");
+      }
+
+      function bindRdCodeButtons() {
+        document.querySelectorAll("#rdViewCodes button[data-ci]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var c = rdShown[Number(b.getAttribute("data-ci"))];
+            if (c) copyText(c.display);
+          });
+        });
+      }
+
+      function openRdResult(codes) {
+        rdShown = codes;
+        rdCurrent = null;
+        document.getElementById("rdViewTitle").textContent = codes.length > 1 ? codes.length + " ta kod tayyor" : "Kod tayyor";
+        document.getElementById("rdViewInfo").innerHTML = codes.length ? rdInfoHtml(codes[0]) + "<br>Kodni bosing — nusxalanadi." : "";
+        document.getElementById("rdViewCodes").innerHTML = rdCodesHtml(codes);
+        document.getElementById("rdViewUses").innerHTML = "";
+        document.getElementById("rdViewActions").innerHTML = "";
+        document.getElementById("rdCopyAllBtn").innerHTML = '<i class="bi bi-clipboard"></i> ' + (codes.length > 1 ? "Hammasini nusxalash" : "Nusxalash");
+        bindRdCodeButtons();
+        document.getElementById("rdViewModal").classList.add("open");
+      }
+
+      function openRdDetail(item) {
+        rdShown = [item];
+        rdCurrent = item;
+        rdDeleteArmed = false;
+        document.getElementById("rdViewTitle").textContent = "Redeem kod";
+        document.getElementById("rdViewInfo").innerHTML = rdInfoHtml(item) +
+          "<br>Holat: <b>" + esc(RD_STATUS[item.status] || item.status) + "</b> · ishlatildi <b>" + item.used_count + " / " + item.max_uses + "</b>" +
+          "<br>Yaratilgan: " + esc(rdDate(item.created_at));
+        document.getElementById("rdViewCodes").innerHTML = rdCodesHtml([item]);
+        document.getElementById("rdCopyAllBtn").innerHTML = '<i class="bi bi-clipboard"></i> Nusxalash';
+        var actions = '<button class="fm-action" id="rdToggleBtn" onclick="toggleRdActive()"><i class="bi bi-' +
+          (item.is_active ? "pause-circle" : "play-circle") + '"></i><span>' + (item.is_active ? "O'chirib qo'yish" : "Qayta yoqish") + "</span></button>";
+        if (item.used_count === 0) {
+          actions += '<button class="fm-action delete" id="rdDeleteBtn" onclick="deleteRd()"><i class="bi bi-trash3"></i><span>O\'chirish</span></button>';
+        }
+        document.getElementById("rdViewActions").innerHTML = actions;
+        var uses = document.getElementById("rdViewUses");
+        uses.innerHTML = item.used_count ? '<div class="rd-uses">Yuklanmoqda...</div>' : "";
+        bindRdCodeButtons();
+        document.getElementById("rdViewModal").classList.add("open");
+        if (item.used_count) {
+          api("redeem_uses", { id: item.id }).then(function (result) {
+            if (rdCurrent !== item) return;
+            var rows = (result.ok && result.data && result.data.uses) || [];
+            uses.innerHTML = '<div class="rd-uses">' + (rows.length ? rows.map(function (u) {
+              var who = u.username ? "@" + u.username : (u.first_name || u.user_id);
+              return "<div><span>" + esc(who) + ' <span style="opacity:.6">' + esc(u.user_id) + "</span></span><span>" + esc(rdDate(u.created_at)) + "</span></div>";
+            }).join("") : "Ma'lumot topilmadi") + "</div>";
+          }).catch(function () { uses.innerHTML = ""; });
+        }
+      }
+
+      function closeRdView() {
+        document.getElementById("rdViewModal").classList.remove("open");
+        clearTimeout(rdDeleteTimer);
+        rdCurrent = null;
+      }
+      window.closeRdView = closeRdView;
+
+      function copyRdAll() {
+        if (!rdShown.length) return;
+        copyText(rdShown.map(function (c) { return c.display; }).join("\n"));
+      }
+      window.copyRdAll = copyRdAll;
+
+      function toggleRdActive() {
+        var item = rdCurrent;
+        if (!item) return;
+        var btn = document.getElementById("rdToggleBtn");
+        btn.disabled = true;
+        api("redeem_set_active", { id: item.id, active: !item.is_active }).then(function (result) {
+          btn.disabled = false;
+          if (!result.ok || !result.data) { showToast("❌ " + (result.message || "Xatolik"), "error"); return; }
+          var fresh = result.data.code;
+          rdItems = rdItems.map(function (i) { return i.id === fresh.id ? fresh : i; });
+          updateRdMeta();
+          renderRedeem();
+          openRdDetail(fresh);
+          showToast(fresh.is_active ? "✅ Kod yoqildi" : "⏸ Kod o'chirib qo'yildi", "success");
+        }).catch(function () {
+          btn.disabled = false;
+          showToast("❌ Server bilan bog'lanishda xatolik", "error");
+        });
+      }
+      window.toggleRdActive = toggleRdActive;
+
+      function deleteRd() {
+        var item = rdCurrent;
+        var btn = document.getElementById("rdDeleteBtn");
+        if (!item || !btn) return;
+        if (!rdDeleteArmed) {
+          rdDeleteArmed = true;
+          btn.classList.add("confirm");
+          btn.innerHTML = '<i class="bi bi-exclamation-triangle"></i><span>Tasdiqlang</span>';
+          rdDeleteTimer = setTimeout(function () {
+            rdDeleteArmed = false;
+            btn.classList.remove("confirm");
+            btn.innerHTML = '<i class="bi bi-trash3"></i><span>O\'chirish</span>';
+          }, 3500);
+          return;
+        }
+        clearTimeout(rdDeleteTimer);
+        btn.disabled = true;
+        api("redeem_delete", { id: item.id }).then(function (result) {
+          if (!result.ok) { btn.disabled = false; showToast("❌ " + (result.message || "Xatolik"), "error"); return; }
+          rdItems = rdItems.filter(function (i) { return i.id !== item.id; });
+          closeRdView();
+          updateRdMeta();
+          renderRedeem();
+          showToast("✅ Kod o'chirildi", "success");
+        }).catch(function () {
+          btn.disabled = false;
+          showToast("❌ Server bilan bog'lanishda xatolik", "error");
+        });
+      }
+      window.deleteRd = deleteRd;
+
+      ["rdModal", "rdViewModal"].forEach(function (id) {
+        document.getElementById(id).addEventListener("click", function (e) {
+          if (e.target !== e.currentTarget) return;
+          hapticLight();
+          if (id === "rdModal") closeRdForm(); else closeRdView();
+        });
       });
 
       /* -----------------------------------------------------------------------

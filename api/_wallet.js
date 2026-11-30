@@ -743,6 +743,8 @@ function createWallet(requestFn, { env = process.env, fetchFn = fetch, payClient
     return {
       ok: true,
       credited: sync.credited,
+      bonus: Number(sync.result?.bonus) || 0,
+      bonus_percent: Number(sync.result?.bonus_percent) || null,
       topup: toPublicTopup(fresh),
       balance: await getBalance(userId),
     };
