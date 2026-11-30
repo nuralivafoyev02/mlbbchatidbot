@@ -411,7 +411,7 @@
       var I18N = {
         uz: {
           title: "Mening akkauntim", tab_profile: "Profil", tab_matches: "O'yinlar", tab_heroes: "Qahramonlar",
-          tab_friends: "Do'stlar", tab_settings: "Sozlama", loading: "Yuklanmoqda...", ld_title: "Akkauntingiz ochilmoqda",
+          tab_friends: "Do'stlar", tab_settings: "Sozlama", snow_title: "Qorli rejim", snow_text: "Qor yog'ishi va kartalardagi qor uyumlari", loading: "Yuklanmoqda...", ld_title: "Akkauntingiz ochilmoqda",
           ld_texts: ["Telegram orqali tasdiqlanmoqda…", "Mobile Legends serveriga ulanilmoqda…", "Profil ma'lumotlari olinmoqda…", "Reyting va statistika hisoblanmoqda…", "Sezonlar va o'yinlar tayyorlanmoqda…", "Deyarli tayyor…"],
           not_telegram_title: "Telegram orqali oching", not_telegram_text: "Bu sahifa faqat bot ichidagi \"Mening akkauntim\" tugmasi orqali ishlaydi.",
           no_link_title: "Akkaunt ulanmagan", no_link_text: "Botdagi 💼 Shaxsiy kabinet → Akkauntlar bo'limida akkauntingizni Mobile Legends'ga ulang.",
@@ -434,7 +434,7 @@
         },
         ru: {
           title: "Мой аккаунт", tab_profile: "Профиль", tab_matches: "Матчи", tab_heroes: "Герои",
-          tab_friends: "Друзья", tab_settings: "Настройки", loading: "Загрузка...", ld_title: "Открываем ваш аккаунт",
+          tab_friends: "Друзья", tab_settings: "Настройки", snow_title: "Снежный режим", snow_text: "Падающий снег и сугробы на карточках", loading: "Загрузка...", ld_title: "Открываем ваш аккаунт",
           ld_texts: ["Проверяем вход через Telegram…", "Подключаемся к серверу Mobile Legends…", "Получаем данные профиля…", "Считаем ранг и статистику…", "Готовим сезоны и матчи…", "Почти готово…"],
           not_telegram_title: "Откройте через Telegram", not_telegram_text: "Эта страница работает только через кнопку \"Мой аккаунт\" в боте.",
           no_link_title: "Аккаунт не привязан", no_link_text: "Привяжите аккаунт в боте: 💼 Личный кабинет → Аккаунты.",
@@ -457,7 +457,7 @@
         },
         en: {
           title: "My account", tab_profile: "Profile", tab_matches: "Matches", tab_heroes: "Heroes",
-          tab_friends: "Friends", tab_settings: "Settings", loading: "Loading...", ld_title: "Opening your account",
+          tab_friends: "Friends", tab_settings: "Settings", snow_title: "Snow mode", snow_text: "Falling snow and snowdrifts on cards", loading: "Loading...", ld_title: "Opening your account",
           ld_texts: ["Verifying with Telegram…", "Connecting to Mobile Legends…", "Fetching your profile…", "Calculating rank and stats…", "Preparing seasons and matches…", "Almost there…"],
           not_telegram_title: "Open in Telegram", not_telegram_text: "This page only works via the \"My account\" button in the bot.",
           no_link_title: "No linked account", no_link_text: "Link your account in the bot: 💼 Personal cabinet → Accounts.",
@@ -1222,6 +1222,11 @@
             esc(L("privacy_text")) + '</div></div><label class="switch"><input type="checkbox" id="privacyToggle"' + (visible ? " checked" : "") + "><span></span></label></div>";
         }
 
+        if (window.mlbbSnow) {
+          html += '<div class="card toggle-row"><div class="grow"><div class="item-title">' + icon("snow") + " " + esc(L("snow_title")) + '</div><div class="item-sub">' +
+            esc(L("snow_text")) + '</div></div><label class="switch"><input type="checkbox" id="snowToggle"' + (window.mlbbSnow.isOn() ? " checked" : "") + "><span></span></label></div>";
+        }
+
         if (state.deviceLogoutEnabled) {
           html += '<button class="btn" id="deviceLogoutBtn">' + icon("shield-lock") + esc(L("device_logout_button")) + "</button>";
         }
@@ -1252,6 +1257,11 @@
             });
           });
         }
+        var snowToggle = document.getElementById("snowToggle");
+        if (snowToggle) snowToggle.addEventListener("change", function () {
+          window.mlbbSnow.set(snowToggle.checked);
+          haptic("select");
+        });
         var deviceLogoutBtn = document.getElementById("deviceLogoutBtn");
         if (deviceLogoutBtn) {
           deviceLogoutBtn.addEventListener("click", function () { openDeviceLogoutFlow(); });

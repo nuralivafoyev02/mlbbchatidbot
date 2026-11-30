@@ -23,6 +23,8 @@
 // dan keyin) injectTelegramShell() style + script qo'yadi.
 // ---------------------------------------------------------------------------
 
+const { buildSnowCss, buildSnowScript } = require("./_snow.js");
+
 const SHELL_MARKER = "<!-- tg-shell -->";
 // Fullscreen javobi kelmasa (eski mijoz, xato) — shuncha kutib, ochamiz.
 const FULLSCREEN_WAIT_MS = 900;
@@ -208,7 +210,7 @@ function injectTelegramShell(html, { color = "#0a0e1a" } = {}) {
 
   return source.replace(
     SHELL_MARKER,
-    `<style id="tg-shell-style">${buildShellCss()}\n  </style>\n  <script id="tg-shell-script">${buildShellScript(safeColor)}\n  </script>`
+    `<style id="tg-shell-style">${buildShellCss()}${buildSnowCss()}\n  </style>\n  <script id="tg-shell-script">${buildShellScript(safeColor)}\n  </script>\n  <script id="tg-snow-script">${buildSnowScript()}\n  </script>`
   );
 }
 

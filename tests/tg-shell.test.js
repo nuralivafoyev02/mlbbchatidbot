@@ -33,3 +33,22 @@ test("tg-shell: all mini apps carry the marker and never force exitFullscreen", 
     assert.ok(!source.includes("exitFullscreen"), `${file}: exitFullscreen qolib ketgan`);
   }
 });
+
+test("tg-shell: snow mode is injected on every mini app, togglable, non-blocking", () => {
+  const html = injectTelegramShell(`<head>${SHELL_MARKER}</head>`);
+  assert.match(html, /<script id="tg-snow-script">/);
+  assert.match(html, /\.snow-canvas \{[^}]*pointer-events: none/);
+  assert.match(html, /window\.mlbbSnow = /);
+  assert.match(html, /"mlbb_snow"/);
+  // Yashirin / yig'ilganda to'xtaydi.
+  assert.match(html, /visibilitychange/);
+  assert.match(html, /"deactivated"/);
+  // Skript sintaksisi to'g'ri.
+  const script = html.match(/<script id="tg-snow-script">([\s\S]*?)<\/script>/)[1];
+  assert.doesNotThrow(() => new Function(script));
+
+  for (const file of ["cabinet-miniapp.html", "account-miniapp.html"]) {
+    const source = fs.readFileSync(path.join(__dirname, "..", "api", file), "utf8");
+    assert.match(source, /window\.mlbbSnow\.set\(/, `${file}: qor sozlamasi yo'q`);
+  }
+});
