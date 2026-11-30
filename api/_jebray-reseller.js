@@ -4,6 +4,10 @@ const DEVICE_LOGOUT_TYPES = new Set(["send-code", "verify-code1", "verify-code2"
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE_RE = /^\d{4,8}$/;
 const PASSWORD_RE = /^(?=.*[A-Z])(?=.*\d)[A-Za-z0-9]{8,128}$/;
+// Jebray xizmatni o'z tomonida o'chirib qo'yganda, masalan
+// 503 "Change Email is currently disabled". Bu matnda "email" so'zi bor,
+// shuning uchun email regexlaridan OLDIN tekshirilishi shart.
+const PROVIDER_DISABLED_RE = /\b(currently|temporarily) (disabled|unavailable)|\bis disabled\b|under maintenance|sedang (dinonaktifkan|nonaktif|maintenance|dalam perbaikan)|dinonaktifkan|tidak aktif/;
 
 class JebrayResellerError extends Error {
   constructor(reason, status = null, remaining = null, detail = null) {
@@ -47,6 +51,7 @@ function classifyProviderError(status, payload, type) {
   if (status === 401 || status === 403 || /api key|unauthori[sz]ed|forbidden|subscription|expired/.test(error)) {
     return "provider_auth";
   }
+  if (PROVIDER_DISABLED_RE.test(error)) return "provider_disabled";
   if (/wrong verification code|kode (salah|tidak valid|tidak sesuai)/.test(error)) {
     return "wrong_code";
   }
@@ -196,6 +201,7 @@ function classifyChangeEmailError(status, payload, step) {
     return "provider_auth";
   }
   if (status === 402 || /insufficient balance|insufficient funds|saldo/.test(error)) return "insufficient_balance";
+  if (PROVIDER_DISABLED_RE.test(error)) return "provider_disabled";
   // Jebray xatolari ko'pincha indonezcha keladi.
   if (/gagal mengirim|tidak dapat mengirim|failed to send|could not send|unable to send/.test(error)) return "code_send_failed";
   if (/akun tidak ditemukan|email tidak terdaftar|tidak terdaftar|account not found|not registered|no account/.test(error)) return "account_not_found";
