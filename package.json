@@ -1,6 +1,6 @@
 {
   "name": "mlbbchatidbot",
-  "version": "1.0.0",
+  "version": "2.32.0",
   "private": true,
   "type": "commonjs",
   "scripts": {
