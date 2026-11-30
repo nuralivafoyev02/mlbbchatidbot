@@ -3010,6 +3010,65 @@
       color: var(--text)
     }
 
+    .rd-batch {
+      margin-bottom: 10px
+    }
+
+    .rd-batch-off {
+      opacity: 0.7
+    }
+
+    .rd-batch-head {
+      justify-content: flex-start;
+      padding: 12px 14px
+    }
+
+    .rd-batch-icon {
+      flex: 0 0 auto;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      background: linear-gradient(135deg, var(--pink), #f59e0b)
+    }
+
+    .rd-batch-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px
+    }
+
+    .rd-batch-main b {
+      font-size: 14px;
+      font-weight: 700
+    }
+
+    .rd-batch-main small {
+      font-size: 11.5px;
+      color: var(--text2);
+      line-height: 1.4;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical
+    }
+
+    .rd-batch-head .rd-pill {
+      margin-left: 0;
+      flex: 0 0 auto
+    }
+
+    .rd-batch-copy {
+      width: 100%;
+      justify-content: center;
+      margin-top: 6px
+    }
+
     .rd-item-off {
       opacity: 0.55
     }
@@ -8454,44 +8513,111 @@
       }
       window.setRdFilter = setRdFilter;
 
+      // Ochiq partiyalar — shu brauzerda eslab qolinadi (bo'lmasa ham ishlaydi).
+      var RD_OPEN_KEY = "rdOpenBatches";
+      var rdOpenBatches = (function () {
+        try { return new Set(JSON.parse(localStorage.getItem(RD_OPEN_KEY) || "[]")); } catch (e) { return new Set(); }
+      })();
+      function saveRdOpen() {
+        try { localStorage.setItem(RD_OPEN_KEY, JSON.stringify(Array.from(rdOpenBatches).slice(-50))); } catch (e) { /* private rejim */ }
+      }
+
+      function rdMatchesFilter(item) {
+        return rdFilter === "all" || (rdFilter === "active" ? item.status === "active" : item.status !== "active");
+      }
+
+      function rdCodeRowHtml(item) {
+        var sub = item.used_count + " / " + item.max_uses + " ishlatildi";
+        return '<div class="fm-item' + (item.status === "active" ? "" : " rd-item-off") + '" data-rid="' + esc(item.id) + '">' +
+          '<div class="fm-avatar"><i class="bi bi-ticket-perforated"></i></div>' +
+          '<div class="fm-body"><div class="fm-email rd-code">' + esc(item.display) +
+          '<span class="rd-pill ' + esc(item.status) + '">' + esc(RD_STATUS[item.status] || item.status) + "</span></div>" +
+          '<div class="fm-meta">' + esc(sub) + "</div></div>" +
+          '<div class="fm-price">' + esc(rdValueText(item)) + "</div></div>";
+      }
+
       function renderRedeem() {
         var list = document.getElementById("rdList");
         var active = rdItems.filter(function (i) { return i.status === "active"; });
         document.getElementById("rdCountAll").textContent = rdItems.length;
         document.getElementById("rdCountActive").textContent = active.length;
         document.getElementById("rdCountDone").textContent = rdItems.length - active.length;
-        var items = rdItems.filter(function (i) {
-          return rdFilter === "all" || (rdFilter === "active" ? i.status === "active" : i.status !== "active");
+
+        // Partiyalar — eng yangisi tepada (ro'yxat created_at bo'yicha keladi).
+        var batches = [];
+        var byId = {};
+        rdItems.forEach(function (item) {
+          if (!byId[item.batch_id]) {
+            byId[item.batch_id] = { id: item.batch_id, codes: [] };
+            batches.push(byId[item.batch_id]);
+          }
+          byId[item.batch_id].codes.push(item);
         });
-        if (!items.length) {
+        batches = batches.filter(function (b) { return b.codes.some(rdMatchesFilter); });
+
+        if (!batches.length) {
           list.innerHTML = '<div class="empty"><div class="empty-icon"><i class="bi bi-ticket-perforated"></i></div><div class="empty-text">' +
             (!rdLoaded ? "Yuklanmoqda..." : rdItems.length ? "Bu bo'limda kod yo'q." : "Hali kod yaratilmagan.<br>Pastdagi <b>+</b> tugmasini bosing.") + "</div></div>";
           return;
         }
-        var html = "";
-        var lastBatch = null;
-        items.forEach(function (item) {
-          if (item.batch_id !== lastBatch) {
-            lastBatch = item.batch_id;
-            var batchSize = rdItems.filter(function (i) { return i.batch_id === item.batch_id; }).length;
-            html += '<div class="lp-group-title"><i class="bi bi-' + (RD_KINDS[item.kind] || RD_KINDS.full_info).icon + '"></i>' +
-              esc(rdWhatText(item)) + (batchSize > 1 ? " · " + batchSize + " ta kod" : "") +
-              (item.note ? " · " + esc(item.note) : "") + "</div>";
-          }
-          var sub = item.used_count + " / " + item.max_uses + " ishlatildi" +
-            (item.expires_at ? " · " + rdDate(item.expires_at) + " gacha" : " · muddatsiz");
-          html += '<div class="fm-item' + (item.status === "active" ? "" : " rd-item-off") + '" data-rid="' + esc(item.id) + '">' +
-            '<div class="fm-avatar"><i class="bi bi-ticket-perforated"></i></div>' +
-            '<div class="fm-body"><div class="fm-email rd-code">' + esc(item.display) +
-            '<span class="rd-pill ' + esc(item.status) + '">' + esc(RD_STATUS[item.status] || item.status) + "</span></div>" +
-            '<div class="fm-meta">' + esc(sub) + "</div></div>" +
-            '<div class="fm-price">' + esc(rdValueText(item)) + "</div></div>";
+
+        list.innerHTML = batches.map(function (batch) {
+          var first = batch.codes[0];
+          var meta = RD_KINDS[first.kind] || RD_KINDS.full_info;
+          var used = 0, total = 0, activeCount = 0;
+          batch.codes.forEach(function (c) {
+            used += c.used_count;
+            total += c.max_uses;
+            if (c.status === "active") activeCount += 1;
+          });
+          var sub = [
+            batch.codes.length + " ta kod",
+            used + " / " + total + " ishlatildi",
+            first.expires_at ? rdDate(first.expires_at) + " gacha" : "muddatsiz"
+          ];
+          if (first.note) sub.push(first.note);
+          var badge = activeCount
+            ? '<span class="rd-pill active">' + activeCount + " faol</span>"
+            : '<span class="rd-pill exhausted">tugagan</span>';
+          // Partiya ichida faol (hali tarqatilmagan) kodlar tepada.
+          var shown = batch.codes.filter(rdMatchesFilter).sort(function (a, b) {
+            return (a.status === "active" ? 0 : 1) - (b.status === "active" ? 0 : 1);
+          });
+          var open = rdOpenBatches.has(batch.id);
+          var copyBtn = activeCount
+            ? '<button type="button" class="fm-action rd-batch-copy" data-copy-batch="' + esc(batch.id) + '"><i class="bi bi-clipboard"></i><span>Faol kodlarni nusxalash (' + activeCount + ")</span></button>"
+            : "";
+          return '<div class="card collapsible rd-batch' + (open ? " open" : "") + (activeCount ? "" : " rd-batch-off") + '" data-batch="' + esc(batch.id) + '">' +
+            '<button type="button" class="collapse-head rd-batch-head" aria-expanded="' + (open ? "true" : "false") + '">' +
+            '<span class="rd-batch-icon"><i class="bi bi-' + meta.icon + '"></i></span>' +
+            '<span class="rd-batch-main"><b>' + esc(rdWhatText(first)) + "</b><small>" + esc(sub.join(" · ")) + "</small></span>" +
+            badge + '<i class="bi bi-chevron-down collapse-chevron"></i></button>' +
+            '<div class="collapse-body"><div class="collapse-inner">' + shown.map(rdCodeRowHtml).join("") + copyBtn + "</div></div></div>";
+        }).join("");
+
+        list.querySelectorAll(".rd-batch-head").forEach(function (head) {
+          head.addEventListener("click", function () {
+            var card = head.closest(".rd-batch");
+            var id = card.getAttribute("data-batch");
+            var open = !card.classList.contains("open");
+            hapticLight();
+            card.classList.toggle("open", open);
+            head.setAttribute("aria-expanded", open ? "true" : "false");
+            if (open) rdOpenBatches.add(id); else rdOpenBatches.delete(id);
+            saveRdOpen();
+          });
         });
-        list.innerHTML = html;
         list.querySelectorAll(".fm-item[data-rid]").forEach(function (el) {
           el.addEventListener("click", function () {
             var id = Number(el.getAttribute("data-rid"));
             for (var i = 0; i < rdItems.length; i++) if (rdItems[i].id === id) openRdDetail(rdItems[i]);
+          });
+        });
+        list.querySelectorAll("[data-copy-batch]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var id = btn.getAttribute("data-copy-batch");
+            copyText(rdItems.filter(function (c) { return c.batch_id === id && c.status === "active"; })
+              .map(function (c) { return c.display; }).join("\n"));
           });
         });
       }
@@ -8582,6 +8708,8 @@
           setSaveBusy(btn, false);
           if (!result.ok || !result.data) { showToast("❌ " + (result.message || "Xatolik"), "error"); return; }
           closeRdForm();
+          rdOpenBatches.add(result.data.batch_id);
+          saveRdOpen();
           showToast("✅ " + result.data.codes.length + " ta kod yaratildi", "success");
           openRdResult(result.data.codes);
           loadRedeem();
