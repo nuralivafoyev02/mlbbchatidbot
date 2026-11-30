@@ -45,6 +45,14 @@ const lookupMem = new Map();
 const tokenMem = new Map();
 const inflight = new Map();
 const pendingUsage = new Map();
+// Token bo'yicha kunlik statistika (030_api_token_stats.sql): so'rovlar, javob
+// vaqti, xatolar va oxirgi so'rovlar namunasi. Usage bilan birga 30 s'da bir
+// marta yoziladi — har so'rovda Supabase'ga murojaat qilinmaydi.
+const pendingStats = new Map();
+const RECENT_PER_FLUSH = 10;
+// 030 migratsiyasi hali ishga tushirilmagan bo'lsa — 10 daqiqa qayta urinmaymiz.
+const STATS_RPC_RETRY_MS = 10 * 60 * 1000;
+let statsRpcDisabledUntil = 0;
 const rateMem = new Map();
 // Suiiste'mol signallari — birinchi signaldan ~5 s keyin bitta paket bo'lib
 // "monitor" DO'ga ketadi (api-guard.mjs). Kechiktirilgan flush waitUntil ichida
@@ -131,35 +139,41 @@ export async function handlePublicApi(request, env = {}, ctx) {
   guard.hit(auth, ip, country, !allowed);
   scheduleGuardFlush(env, ctx);
 
+  const track = (response, source) => {
+    recordStat(auth.id, response.status, Date.now() - startedAt, accountId, zoneId, source);
+    scheduleUsageFlush(env, ctx);
+    return response;
+  };
+
   if (!allowed) {
-    return reply(429, {
+    return track(reply(429, {
       ok: false,
       error: "rate_limited",
       message: `Limit: daqiqasiga ${RATE_LIMIT} ta so'rov. ${RATE_WINDOW_SEC} soniyadan keyin qayta urining. Ko'proq kerak bo'lsa: Telegram ${CONTACT}`,
-    }, startedAt, { "retry-after": String(RATE_WINDOW_SEC), "x-ratelimit-limit": String(RATE_LIMIT) });
+    }, startedAt, { "retry-after": String(RATE_WINDOW_SEC), "x-ratelimit-limit": String(RATE_LIMIT) }), "LIMIT");
   }
 
-  countUsage(auth.id, env, ctx);
+  countUsage(auth.id);
 
   const result = await lookup(accountId, zoneId, env, ctx, url.origin);
   const extra = { "x-cache": result.source };
 
   if (result.found) {
-    return reply(200, {
+    return track(reply(200, {
       ok: true,
       account_id: accountId,
       zone_id: zoneId,
       nickname: result.nickname,
       region: result.region,
       server_type: serverType(zoneId, env),
-    }, startedAt, { ...extra, "cache-control": "private, max-age=60", "x-ratelimit-limit": String(RATE_LIMIT) });
+    }, startedAt, { ...extra, "cache-control": "private, max-age=60", "x-ratelimit-limit": String(RATE_LIMIT) }), result.source);
   }
 
   if (result.notFound) {
-    return reply(404, { ok: false, error: "account_not_found", account_id: accountId, zone_id: zoneId }, startedAt, extra);
+    return track(reply(404, { ok: false, error: "account_not_found", account_id: accountId, zone_id: zoneId }, startedAt, extra), result.source);
   }
 
-  return reply(502, { ok: false, error: "upstream_unavailable" }, startedAt, extra);
+  return track(reply(502, { ok: false, error: "upstream_unavailable" }, startedAt, extra), result.source);
 }
 
 // ---------------------------------------------------------------------------
@@ -398,21 +412,86 @@ export async function flushGuard(env) {
   }
 }
 
-// Har so'rovda Supabase'ga yozmaslik uchun hisob RAM'da yig'iladi.
-function countUsage(tokenId, env, ctx) {
-  if (!tokenId) return;
-  pendingUsage.set(tokenId, (pendingUsage.get(tokenId) || 0) + 1);
+// Toshkent sanasi (YYYY-MM-DD) — admin paneldagi "bugun" bilan bir xil.
+function statDay(now = Date.now()) {
+  return new Date(now + 5 * 3600 * 1000).toISOString().slice(0, 10);
+}
 
+function recordStat(tokenId, status, ms, accountId, zoneId, source) {
+  if (!tokenId) return;
+  const day = statDay();
+  const key = `${tokenId}|${day}`;
+  let entry = pendingStats.get(key);
+  if (!entry) {
+    entry = { id: tokenId, day, requests: 0, ok: 0, notFound: 0, limited: 0, errors: 0, latencySum: 0, latencyCount: 0, latencyMax: 0, recent: [] };
+    pendingStats.set(key, entry);
+  }
+  entry.requests += 1;
+  if (status === 200) entry.ok += 1;
+  else if (status === 404) entry.notFound += 1;
+  else if (status === 429) entry.limited += 1;
+  else entry.errors += 1;
+  // 429 darhol qaytadi — o'rtacha javob vaqtini buzmasin.
+  if (status !== 429) {
+    const value = Math.max(0, Math.round(ms));
+    entry.latencySum += value;
+    entry.latencyCount += 1;
+    if (value > entry.latencyMax) entry.latencyMax = value;
+  }
+  entry.recent.push({ t: new Date().toISOString(), id: accountId, zone: zoneId, s: status, ms: Math.max(0, Math.round(ms)), c: source || "" });
+  if (entry.recent.length > RECENT_PER_FLUSH) entry.recent.shift();
+}
+
+// Har so'rovda Supabase'ga yozmaslik uchun hisob RAM'da yig'iladi.
+function countUsage(tokenId) {
+  if (tokenId) pendingUsage.set(tokenId, (pendingUsage.get(tokenId) || 0) + 1);
+}
+
+function scheduleUsageFlush(env, ctx) {
   if (Date.now() - lastUsageFlushAt < USAGE_FLUSH_MS) return;
   lastUsageFlushAt = Date.now();
   waitUntil(ctx, flushUsage(env));
 }
 
 export async function flushUsage(env) {
-  const batch = [...pendingUsage.entries()];
+  const hitsById = new Map(pendingUsage);
   pendingUsage.clear();
+  const stats = [...pendingStats.values()];
+  pendingStats.clear();
 
-  for (const [id, hits] of batch) {
+  // Avval to'liq statistika (030). Funksiya hali yo'q bo'lsa — eski api_token_hit.
+  for (const entry of statsRpcDisabledUntil > Date.now() ? [] : stats) {
+    const hits = hitsById.get(entry.id) || 0;
+    try {
+      await supabase(env, "/rpc/api_token_stats_add", {
+        method: "POST",
+        body: {
+          p_id: entry.id,
+          p_day: entry.day,
+          p_hits: hits,
+          p_requests: entry.requests,
+          p_ok: entry.ok,
+          p_not_found: entry.notFound,
+          p_rate_limited: entry.limited,
+          p_errors: entry.errors,
+          p_latency_sum: entry.latencySum,
+          p_latency_count: entry.latencyCount,
+          p_latency_max: entry.latencyMax,
+          p_recent: entry.recent,
+        },
+      });
+      hitsById.delete(entry.id);
+    } catch (error) {
+      if (/HTTP 404|PGRST202/.test(String(error?.message || ""))) {
+        statsRpcDisabledUntil = Date.now() + STATS_RPC_RETRY_MS;
+        console.error("[PUBLIC_API_STATS] api_token_stats_add yo'q — 030_api_token_stats.sql ishga tushiring");
+        break;
+      }
+      console.error("[PUBLIC_API_STATS]", error?.message || error);
+    }
+  }
+
+  for (const [id, hits] of hitsById) {
     try {
       await supabase(env, "/rpc/api_token_hit", { method: "POST", body: { p_id: id, p_hits: hits } });
     } catch (error) {
@@ -542,8 +621,10 @@ export function resetPublicApiState() {
   tokenMem.clear();
   inflight.clear();
   pendingUsage.clear();
+  pendingStats.clear();
   rateMem.clear();
   guard.drain();
   lastUsageFlushAt = 0;
+  statsRpcDisabledUntil = 0;
   guardFlushPending = false;
 }

@@ -197,6 +197,14 @@ module.exports = async function handler(req, res) {
           return handleApiTokenRevoke(req, res, body);
         case "api_token_extend":
           return handleApiTokenExtend(req, res, body);
+        case "api_token_stats":
+          return handleApiTokenStats(req, res, body);
+        case "api_stats_overview":
+          return handleApiStatsOverview(req, res, body);
+        case "api_token_set_active":
+          return handleApiTokenSetActive(req, res, body);
+        case "api_token_set_expiry":
+          return handleApiTokenSetExpiry(req, res, body);
         case "api_token_owner":
           return handleApiTokenOwner(req, res, body);
         default:
@@ -1950,6 +1958,156 @@ async function handleApiTokenRevoke(req, res, body) {
   } catch (e) {
     console.error("[API_TOKEN_REVOKE]", e.message);
     return json(res, 500, { ok: false, error: "revoke_failed" });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// API nazorati: token statistikasi (030_api_token_stats.sql), faol/nofaol,
+// muddatni istalgan tomonga o'zgartirish.
+// ---------------------------------------------------------------------------
+function tashkentDay(offsetDays = 0) {
+  return new Date(Date.now() + 5 * 3600 * 1000 + offsetDays * 86400000).toISOString().slice(0, 10);
+}
+
+function summarizeApiDaily(rows) {
+  const total = { requests: 0, ok: 0, not_found: 0, rate_limited: 0, errors: 0, latency_sum_ms: 0, latency_count: 0, latency_max_ms: 0 };
+  for (const row of rows) {
+    for (const key of ["requests", "ok", "not_found", "rate_limited", "errors", "latency_sum_ms", "latency_count"]) {
+      total[key] += Number(row[key]) || 0;
+    }
+    total.latency_max_ms = Math.max(total.latency_max_ms, Number(row.latency_max_ms) || 0);
+  }
+  return {
+    requests: total.requests,
+    ok: total.ok,
+    not_found: total.not_found,
+    rate_limited: total.rate_limited,
+    errors: total.errors,
+    avg_ms: total.latency_count ? Math.round(total.latency_sum_ms / total.latency_count) : null,
+    max_ms: total.latency_max_ms || null,
+  };
+}
+
+// Kunlar bo'yicha (eskidan yangiga), bo'sh kunlar 0 bilan.
+function apiDailySeries(rows, days) {
+  const byDay = new Map();
+  for (const row of rows) {
+    const list = byDay.get(row.day) || [];
+    list.push(row);
+    byDay.set(row.day, list);
+  }
+  const series = [];
+  for (let offset = -(days - 1); offset <= 0; offset += 1) {
+    const day = tashkentDay(offset);
+    series.push({ day, ...summarizeApiDaily(byDay.get(day) || []) });
+  }
+  return series;
+}
+
+const API_DAILY_FIELDS = "token_id,day,requests,ok,not_found,rate_limited,errors,latency_sum_ms,latency_count,latency_max_ms";
+
+async function handleApiTokenStats(req, res, body) {
+  if (!(await requireAuth(req, res))) return;
+  const id = toPgBigint(body.id);
+  if (!id) return json(res, 400, { ok: false, error: "invalid_id" });
+  const days = Math.min(Math.max(parseInt(body.days, 10) || 14, 1), 60);
+  try {
+    const [rows, tokenRows] = await Promise.all([
+      supabaseRequest(`/api_token_daily?token_id=eq.${id}&day=gte.${tashkentDay(-(days - 1))}&select=${API_DAILY_FIELDS}&order=day.asc`),
+      supabaseRequest(`/api_tokens?id=eq.${id}&select=recent_requests&limit=1`),
+    ]);
+    const list = Array.isArray(rows) ? rows : [];
+    const today = tashkentDay();
+    return json(res, 200, {
+      ok: true,
+      data: {
+        days,
+        today: summarizeApiDaily(list.filter((row) => row.day === today)),
+        period: summarizeApiDaily(list),
+        series: apiDailySeries(list, days),
+        recent: Array.isArray(tokenRows) && Array.isArray(tokenRows[0]?.recent_requests) ? tokenRows[0].recent_requests : [],
+      },
+    });
+  } catch (e) {
+    // 030 migratsiyasi hali ishga tushirilmagan.
+    const missing = /api_token_daily|recent_requests|42P01|42703|PGRST205/.test(String(e.message || ""));
+    if (!missing) console.error("[API_TOKEN_STATS]", e.message);
+    return json(res, missing ? 200 : 500, { ok: missing, error: missing ? undefined : "stats_unavailable", data: { migrationMissing: missing, days, series: [], recent: [] } });
+  }
+}
+
+async function handleApiStatsOverview(req, res, body) {
+  if (!(await requireAuth(req, res))) return;
+  const days = Math.min(Math.max(parseInt(body.days, 10) || 7, 1), 60);
+  try {
+    const rows = await supabaseRequest(`/api_token_daily?day=gte.${tashkentDay(-(days - 1))}&select=${API_DAILY_FIELDS}&order=day.asc&limit=5000`);
+    const list = Array.isArray(rows) ? rows : [];
+    const today = tashkentDay();
+    const todayRows = list.filter((row) => row.day === today);
+    const perToken = {};
+    for (const row of todayRows) perToken[row.token_id] = summarizeApiDaily([row]);
+    return json(res, 200, {
+      ok: true,
+      data: { days, today: summarizeApiDaily(todayRows), period: summarizeApiDaily(list), series: apiDailySeries(list, days), perTokenToday: perToken },
+    });
+  } catch (e) {
+    const missing = /api_token_daily|42P01|PGRST205/.test(String(e.message || ""));
+    if (!missing) console.error("[API_STATS_OVERVIEW]", e.message);
+    return json(res, missing ? 200 : 500, { ok: missing, error: missing ? undefined : "stats_unavailable", data: { migrationMissing: missing, days, series: [], perTokenToday: {} } });
+  }
+}
+
+// Faol / nofaol. Worker token natijasini 60 s keshda saqlaydi — o'zgarish
+// shu vaqt ichida kuchga kiradi.
+async function handleApiTokenSetActive(req, res, body) {
+  if (!(await requireAuth(req, res))) return;
+  const id = toPgBigint(body.id);
+  if (!id) return json(res, 400, { ok: false, error: "invalid_id" });
+  const active = body.active === true || body.active === "true";
+  try {
+    await supabaseRequest(`/api_tokens?id=eq.${id}`, { method: "PATCH", body: { is_revoked: !active } });
+    return json(res, 200, { ok: true, data: { is_revoked: !active } });
+  } catch (e) {
+    console.error("[API_TOKEN_SET_ACTIVE]", e.message);
+    return json(res, 500, { ok: false, error: "update_failed", message: "Saqlab bo'lmadi" });
+  }
+}
+
+// Muddatni qisqartirish yoki aniq sanaga qo'yish (uzaytirish — api_token_extend,
+// u egasiga xabar ham yuboradi). shift_days manfiy bo'lishi mumkin; yangi
+// muddat hozirdan keyin bo'lishi shart. Egasiga xabar yuborilmaydi.
+async function handleApiTokenSetExpiry(req, res, body) {
+  if (!(await requireAuth(req, res))) return;
+  const id = toPgBigint(body.id);
+  if (!id) return json(res, 400, { ok: false, error: "invalid_id" });
+  const untilRaw = String(body.until || "").trim();
+  const shift = parseInt(body.shift_days, 10);
+
+  try {
+    const rows = await supabaseRequest(`/api_tokens?id=eq.${id}&select=id,expires_at&limit=1`);
+    const token = Array.isArray(rows) ? rows[0] : null;
+    if (!token) return json(res, 404, { ok: false, error: "not_found", message: "Token topilmadi" });
+
+    let target;
+    if (untilRaw) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(untilRaw)) return json(res, 400, { ok: false, error: "invalid_until", message: "Sana noto'g'ri" });
+      target = Date.parse(`${untilRaw}T23:59:59+05:00`);
+    } else if (Number.isFinite(shift) && shift !== 0 && Math.abs(shift) <= 3650) {
+      target = Date.parse(token.expires_at) + shift * 86400000;
+    } else {
+      return json(res, 400, { ok: false, error: "invalid_shift", message: "Kun soni yoki sanani tanlang" });
+    }
+
+    if (!Number.isFinite(target)) return json(res, 400, { ok: false, error: "invalid_until", message: "Sana noto'g'ri" });
+    if (target <= Date.now()) return json(res, 400, { ok: false, error: "until_in_past", message: "Yangi muddat bugundan keyin bo'lishi kerak. To'xtatish uchun tokenni nofaol qiling." });
+    if (target - Date.now() > 3660 * 86400000) return json(res, 400, { ok: false, error: "invalid_until", message: "Ko'pi bilan 10 yil oldinga" });
+
+    const expiresAt = new Date(target).toISOString();
+    await supabaseRequest(`/api_tokens?id=eq.${id}`, { method: "PATCH", body: { expires_at: expiresAt } });
+    return json(res, 200, { ok: true, data: { expires_at: expiresAt, previous: token.expires_at } });
+  } catch (e) {
+    console.error("[API_TOKEN_SET_EXPIRY]", e.message);
+    return json(res, 500, { ok: false, error: "update_failed", message: "Saqlab bo'lmadi" });
   }
 }
 

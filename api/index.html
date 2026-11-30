@@ -3146,6 +3146,191 @@
       -webkit-backdrop-filter: var(--surface-blur);
       backdrop-filter: var(--surface-blur);
     }
+
+    [hidden] { display: none !important }
+
+    /* =====================================================================
+       v2.0 — yagona dizayn: sarlavha, KPI, ro'yxatlar, API nazorati, tablar
+    ===================================================================== */
+    :root {
+      --line: rgba(255, 255, 255, 0.07);
+      --surface-2: rgba(255, 255, 255, 0.035);
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
+      --violet: #a78bfa
+    }
+
+    .header.v2-header {
+      padding: 12px 16px 12px;
+      align-items: flex-end;
+      gap: 12px
+    }
+
+    .v2-title { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
+    .v2-brand { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent3); opacity: .9; display: flex; gap: 6px; align-items: center }
+    .v2-header h1 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    .v2-actions { display: flex; gap: 8px; flex-shrink: 0 }
+    .v2-icon-btn { width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); display: grid; place-items: center; font-size: 16px; cursor: pointer; transition: transform .15s, background .2s }
+    .v2-icon-btn:active { transform: scale(.92) }
+    .v2-icon-btn.spin i { animation: v2spin .8s linear infinite }
+    @keyframes v2spin { to { transform: rotate(360deg) } }
+
+    /* Sarlavha endi yuqorida — bo'limlar ichidagi takror sarlavhalar yashiriladi */
+    #secUsers > .section-header, #shopHome > .section-header { display: none }
+
+    .card-title, .collapse-title { text-transform: none; letter-spacing: 0; color: var(--text); font-size: 14px; font-weight: 700 }
+
+    .v2-card { padding: 16px }
+    .v2-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px }
+    .v2-card-head h3 { font-size: 15px; font-weight: 700; letter-spacing: -.01em }
+    .v2-card-meta { font-size: 12px; color: var(--text2); font-weight: 500 }
+    .v2-empty { color: var(--text2); font-size: 13px; padding: 12px 0; text-align: center }
+
+    /* Tizim holati — bitta qator */
+    .v2-health { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 14px; margin-bottom: 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer }
+    .v2-health.ok { border-color: rgba(52, 211, 153, .25) }
+    .v2-health.err { border-color: rgba(248, 113, 113, .4); background: rgba(127, 29, 29, .35) }
+    .v2-health-text { flex: 1; min-width: 0 }
+    .v2-health-chev { color: var(--text2); transition: transform .2s }
+    .v2-health[aria-expanded="true"] .v2-health-chev { transform: rotate(180deg) }
+    .v2-health-list { margin: -4px 0 10px; padding: 4px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface) }
+    .v2-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text2); flex-shrink: 0; box-shadow: 0 0 0 4px rgba(148, 163, 184, .12) }
+    .v2-dot.ok { background: var(--ok); box-shadow: 0 0 0 4px rgba(52, 211, 153, .15) }
+    .v2-dot.err { background: var(--err); box-shadow: 0 0 0 4px rgba(248, 113, 113, .18) }
+
+    /* KPI */
+    .v2-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px }
+    .v2-kpi { padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); min-width: 0 }
+    .v2-kpi-label { font-size: 12px; color: var(--text2); font-weight: 600; display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    .v2-kpi-label i { color: var(--accent3) }
+    .v2-kpi-value { font-size: 26px; font-weight: 800; letter-spacing: -.02em; margin-top: 6px; line-height: 1.1; font-variant-numeric: tabular-nums }
+    .v2-kpi-value.bad { color: var(--err) }
+    .v2-kpi-sub { font-size: 11.5px; color: var(--text2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+
+    /* Bugungi foydalanish */
+    .v2-usage { display: flex; flex-direction: column; gap: 12px }
+    .v2-usage-row { display: flex; align-items: center; gap: 12px }
+    .v2-usage-row > i { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-size: 15px; flex-shrink: 0; background: var(--surface-2) }
+    .v2-usage-main { flex: 1; min-width: 0 }
+    .v2-usage-top { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; gap: 8px }
+    .v2-usage-top b { font-variant-numeric: tabular-nums }
+    .v2-usage-bar { height: 6px; border-radius: 4px; background: rgba(255, 255, 255, .06); overflow: hidden }
+    .v2-usage-bar span { display: block; height: 100%; border-radius: 4px; background: currentColor; transition: width .5s ease }
+    .v2-usage-row.blue { color: #60a5fa } .v2-usage-row.pink { color: #f472b6 } .v2-usage-row.green { color: var(--ok) } .v2-usage-row.violet { color: var(--violet) } .v2-usage-row.yellow { color: var(--warn) }
+    .v2-usage-top span { color: var(--text) }
+    .v2-usage-top b { color: var(--text) }
+    .v2-usage-idle { font-size: 12px; color: var(--text2); padding-top: 10px; border-top: 1px solid var(--line); line-height: 1.45 }
+
+    /* Segment (tab) tugmalari */
+    .v2-seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); margin-bottom: 12px }
+    .v2-seg button { flex: 1; border: 0; background: transparent; color: var(--text2); font: inherit; font-size: 12.5px; font-weight: 600; padding: 8px 6px; border-radius: 9px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: background .2s, color .2s; white-space: nowrap }
+    .v2-seg button.active, .v2-seg button.active-tab { background: rgba(99, 102, 241, .28); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06) }
+    .v2-seg button.inactive-tab { background: transparent; color: var(--text2) }
+    .v2-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: #111; font-size: 11px; font-weight: 800; display: inline-grid; place-items: center }
+
+    #activeUsersList .v2-extra { display: none }
+    #activeUsersList.show-all .v2-extra { display: flex }
+    .v2-more { width: 100%; margin-top: 8px; padding: 10px; border-radius: 12px; border: 1px dashed var(--line); background: transparent; color: var(--accent3); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer }
+
+    /* Sozlamalar: guruhlangan ro'yxat */
+    .v2-group-label { font-size: 12px; font-weight: 700; color: var(--text2); margin: 4px 4px 8px; letter-spacing: .02em }
+    .v2-list { border-radius: 16px; border: 1px solid var(--line); background: var(--surface); overflow: hidden; margin-bottom: 18px }
+    .v2-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 13px 14px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; border-bottom: 1px solid var(--line) }
+    .v2-row:last-child { border-bottom: 0 }
+    .v2-row:active { background: rgba(255, 255, 255, .04) }
+    .v2-row-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; flex-shrink: 0 }
+    .v2-row-icon.violet { background: rgba(167, 139, 250, .16); color: var(--violet) }
+    .v2-row-icon.blue { background: rgba(96, 165, 250, .16); color: #60a5fa }
+    .v2-row-icon.green { background: rgba(52, 211, 153, .15); color: var(--ok) }
+    .v2-row-icon.pink { background: rgba(244, 114, 182, .15); color: #f472b6 }
+    .v2-row-icon.yellow { background: rgba(251, 191, 36, .15); color: var(--warn) }
+    .v2-row-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
+    .v2-row-title { font-size: 14px; font-weight: 600 }
+    .v2-row-sub { font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    .v2-row-chev { color: var(--text2); font-size: 13px; flex-shrink: 0 }
+
+    #secSettings .set-page { display: none }
+    #secSettings.page-open .set-page.page-on { display: block }
+    #secSettings .set-page .collapse-head { display: none }
+    #secSettings .set-page .collapse-inner { padding-top: 16px }
+    .set-page-head { margin-bottom: 12px }
+
+    /* API nazorati */
+    .v2-notice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .3); color: #fde68a; font-size: 12.5px; line-height: 1.45; margin-bottom: 12px }
+    .v2-notice i { font-size: 16px; margin-top: 1px }
+
+    .v2-bars { display: flex; align-items: flex-end; gap: 6px; height: 130px; padding-top: 4px }
+    .v2-bars.small { height: 96px; gap: 3px; margin-top: 10px }
+    .v2-bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px }
+    .v2-bar-col { width: 100%; max-width: 34px; border-radius: 6px 6px 3px 3px; background: linear-gradient(180deg, #818cf8, #6366f1); position: relative; overflow: hidden; display: flex; align-items: flex-end }
+    .v2-bar-col i { display: block; width: 100%; background: var(--err); opacity: .9 }
+    .v2-bar-val { font-size: 10px; color: var(--text2); font-variant-numeric: tabular-nums; white-space: nowrap }
+    .v2-bar-lbl { font-size: 10.5px; color: var(--text2); white-space: nowrap }
+    .v2-bars.small .v2-bar-val { display: none }
+
+    .v2-tok { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 0; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer }
+    .v2-tok:last-child { border-bottom: 0 }
+    .v2-tok-icon { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; flex-shrink: 0; background: var(--surface-2); color: var(--text2) }
+    .v2-tok-icon.ok { background: rgba(52, 211, 153, .14); color: var(--ok) }
+    .v2-tok-icon.warn { background: rgba(251, 191, 36, .14); color: var(--warn) }
+    .v2-tok-icon.err { background: rgba(248, 113, 113, .14); color: var(--err) }
+    .v2-tok-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px }
+    .v2-tok-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+    .v2-tok-meta { font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    .v2-tok-meta.dim { opacity: .75 }
+    .v2-tok-meta .bad, .api-meta .bad { color: var(--err) }
+
+    .v2-pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--surface-2); color: var(--text2); white-space: nowrap; flex-shrink: 0 }
+    .v2-pill.ok { background: rgba(52, 211, 153, .15); color: var(--ok) }
+    .v2-pill.warn { background: rgba(251, 191, 36, .15); color: var(--warn) }
+    .v2-pill.err { background: rgba(248, 113, 113, .15); color: var(--err) }
+    .v2-pill.muted { background: rgba(148, 163, 184, .14); color: var(--text2) }
+
+    .v2-fold { padding: 0 }
+    .v2-fold > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 15px 16px; cursor: pointer; font-size: 14px; font-weight: 700 }
+    .v2-fold > summary::-webkit-details-marker { display: none }
+    .v2-fold > summary span { display: flex; gap: 10px; align-items: center }
+    .v2-fold > summary span i { color: var(--accent3) }
+    .v2-fold > summary > i { color: var(--text2); transition: transform .2s }
+    .v2-fold[open] > summary > i { transform: rotate(180deg) }
+    .v2-fold-body { padding: 0 16px 16px }
+
+    .v2-tok-modal { max-height: 88vh; overflow-y: auto }
+    .v2-tok-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 14px }
+    .v2-tok-head h2 { margin-bottom: 2px }
+    .v2-tok-prefix { font-size: 12px; color: var(--text2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace }
+    .v2-tok-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); margin-bottom: 10px }
+    .v2-tok-block { padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); margin-bottom: 14px }
+    .v2-tok-label { font-size: 13px; font-weight: 600 }
+    .v2-tok-hint { font-size: 11.5px; color: var(--text2); font-weight: 400; margin-top: 3px }
+    .v2-shift { display: flex; gap: 6px; margin: 10px 0 8px }
+    .v2-shift button { flex: 1; padding: 9px 4px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .04); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer }
+    .v2-shift button.plus { flex: 2; background: rgba(52, 211, 153, .14); border-color: rgba(52, 211, 153, .3); color: var(--ok) }
+    .v2-until-row { display: flex; gap: 8px; margin-bottom: 6px }
+    .v2-until-row input { flex: 1; min-width: 0; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0, 0, 0, .25); color: var(--text); font: inherit; color-scheme: dark }
+    .v2-tok-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px }
+    .v2-tok-stats.four { grid-template-columns: repeat(4, 1fr) }
+    .v2-tok-stats.four .v2-stat b { font-size: 15px }
+    .v2-stat { padding: 10px 8px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); min-width: 0 }
+    .v2-stat b { display: block; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums }
+    .v2-stat span { display: block; font-size: 10.5px; color: var(--text2); margin-top: 2px; line-height: 1.25 }
+    .v2-stat.ok b { color: var(--ok) } .v2-stat.warn b { color: var(--warn) } .v2-stat.err b { color: var(--err) }
+    .v2-recent { margin-top: 6px; border-radius: 14px; border: 1px solid var(--line); overflow: hidden }
+    .v2-recent-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; padding: 9px 12px; font-size: 12px; border-bottom: 1px solid var(--line) }
+    .v2-recent-row:last-child { border-bottom: 0 }
+    .v2-recent-time { color: var(--text2); font-variant-numeric: tabular-nums }
+    .v2-recent-q { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .v2-recent-ms { text-align: right; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; line-height: 1.2 }
+    .v2-recent-ms small { color: var(--text2); font-size: 10px }
+
+    /* To'lovlar: tablar */
+    .pay-tabs { position: sticky; top: 0; z-index: 4; background: rgba(12, 16, 30, .92); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px) }
+    #featScreen [data-pay-pane]:not(.pane-on) { display: none !important }
+
+    /* Pastki nav: 5 ta tab */
+    #bottomNav .nav-item { font-size: 9px; min-width: 0 }
+    #bottomNav .nav-item i { font-size: 17px }
   </style>
   <!-- Telegram Mini App API (HapticFeedback va h.k.) -->
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -3190,167 +3375,75 @@
 
   <!-- Main App -->
   <div class="app" id="app">
-    <div class="header">
-      <h1><i class="bi bi-controller"></i> MLBB Admin</h1>
-      <button class="logout-btn" onclick="doLogout()">Chiqish</button>
+    <div class="header v2-header">
+      <div class="v2-title">
+        <span class="v2-brand"><i class="bi bi-controller"></i> MLBB Admin</span>
+        <h1 id="headerTitle">Asosiy</h1>
+      </div>
+      <div class="v2-actions">
+        <button class="v2-icon-btn" id="headerRefresh" onclick="refreshCurrentTab()" aria-label="Yangilash" title="Yangilash"><i class="bi bi-arrow-clockwise"></i></button>
+        <button class="v2-icon-btn" onclick="doLogout()" aria-label="Chiqish" title="Chiqish"><i class="bi bi-box-arrow-right"></i></button>
+      </div>
     </div>
 
     <div class="content" id="content">
       <!-- Dashboard Section -->
       <div class="section active" id="secDashboard">
-        <div class="section-header">
-          <h2><i class="bi bi-speedometer2"></i> Asosiy</h2>
-          <button class="refresh-btn" onclick="loadStats()"><i class="bi bi-arrow-clockwise"></i> Yangilash</button>
-        </div>
-        <div class="card">
-          <div class="card-title">Bugun jami tekshirishlar</div>
-          <div class="action-grid" id="actionBreakdown">
-            <div class="action-card blue">
-              <div class="action-icon"><i class="bi bi-search"></i></div>
-              <div class="action-count" id="actCheck">
-                <div class="skeleton skeleton-line w40"
-                  style="display:inline-block;vertical-align:middle;margin:0;height:22px"></div>
-              </div>
-              <div class="action-name">Server aniqlash</div>
-            </div>
-            <div class="action-card pink">
-              <div class="action-icon"><i class="bi bi-file-earmark-text"></i></div>
-              <div class="action-count" id="actFullInfo">
-                <div class="skeleton skeleton-line w40"
-                  style="display:inline-block;vertical-align:middle;margin:0;height:22px"></div>
-              </div>
-              <div class="action-name">To'liq malumot</div>
-            </div>
-            <div class="action-card green">
-              <div class="action-icon"><i class="bi bi-unlock"></i></div>
-              <div class="action-count" id="actResetPw">
-                <div class="skeleton skeleton-line w40"
-                  style="display:inline-block;vertical-align:middle;margin:0;height:22px"></div>
-              </div>
-              <div class="action-name">Parolni tiklash</div>
-            </div>
-            <div class="action-card accent">
-              <div class="action-icon"><i class="bi bi-person-plus"></i></div>
-              <div class="action-count" id="actStart">
-                <div class="skeleton skeleton-line w40"
-                  style="display:inline-block;vertical-align:middle;margin:0;height:22px"></div>
-              </div>
-              <div class="action-name">Start</div>
-            </div>
-            <div class="action-card blue">
-              <div class="action-icon"><i class="bi bi-chat-dots"></i></div>
-              <div class="action-count" id="actFeedback">
-                <div class="skeleton skeleton-line w40"
-                  style="display:inline-block;vertical-align:middle;margin:0;height:22px"></div>
-              </div>
-              <div class="action-name">Fikr yuborish</div>
-            </div>
-            <div class="action-card yellow">
-              <div class="action-icon"><i class="bi bi-phone-flip"></i></div>
-              <div class="action-count" id="actDeviceLogout">
-                <div class="skeleton skeleton-line w40"
-                  style="display:inline-block;vertical-align:middle;margin:0;height:22px"></div>
-              </div>
-              <div class="action-name">Qurilmalardan chiqish</div>
-            </div>
-            <div class="action-card pink">
-              <div class="action-icon"><i class="bi bi-envelope-arrow-up"></i></div>
-              <div class="action-count" id="actChangeEmail">
-                <div class="skeleton skeleton-line w40"
-                  style="display:inline-block;vertical-align:middle;margin:0;height:22px"></div>
-              </div>
-              <div class="action-name">Email almashtirish</div>
-            </div>
+        <button type="button" class="v2-health" id="healthPill" onclick="toggleHealth()" aria-expanded="false">
+          <span class="v2-dot" id="healthDot"></span>
+          <span class="v2-health-text" id="healthText">Xizmatlar tekshirilmoqda…</span>
+          <i class="bi bi-chevron-down v2-health-chev"></i>
+        </button>
+        <div class="v2-health-list" id="apiStatusList" hidden></div>
+
+        <div class="v2-kpis">
+          <div class="v2-kpi">
+            <div class="v2-kpi-label"><i class="bi bi-lightning-charge"></i> Bugun faol</div>
+            <div class="v2-kpi-value" id="statDaily">—</div>
+            <div class="v2-kpi-sub">foydalanuvchi</div>
+          </div>
+          <div class="v2-kpi">
+            <div class="v2-kpi-label"><i class="bi bi-activity"></i> Bugun ishlatish</div>
+            <div class="v2-kpi-value" id="statToday">—</div>
+            <div class="v2-kpi-sub">barcha xizmatlar</div>
+          </div>
+          <div class="v2-kpi">
+            <div class="v2-kpi-label"><i class="bi bi-calendar3"></i> Oylik faol</div>
+            <div class="v2-kpi-value" id="statMonthly">—</div>
+            <div class="v2-kpi-sub">so'nggi 30 kun</div>
+          </div>
+          <div class="v2-kpi">
+            <div class="v2-kpi-label"><i class="bi bi-people"></i> Jami userlar</div>
+            <div class="v2-kpi-value" id="statTotalUsers">—</div>
+            <div class="v2-kpi-sub"><span id="statTotalActions">—</span> ishlatish</div>
           </div>
         </div>
-        <div class="card">
-          <div class="card-title">Statistika</div>
-          <div class="stats-grid">
-            <div class="stat-card">
-              <div class="stat-value" id="statDaily">
-                <div class="skeleton skeleton-line w50" style="display:inline-block;margin:0 auto;height:28px"></div>
-              </div>
-              <div class="stat-label">Bugun faol userlar</div>
-            </div>
-            <div class="stat-card green">
-              <div class="stat-value" id="statMonthly">
-                <div class="skeleton skeleton-line w50" style="display:inline-block;margin:0 auto;height:28px"></div>
-              </div>
-              <div class="stat-label">Oylik aktiv</div>
-            </div>
-            <div class="stat-card pink">
-              <div class="stat-value" id="statTotalUsers">
-                <div class="skeleton skeleton-line w50" style="display:inline-block;margin:0 auto;height:28px"></div>
-              </div>
-              <div class="stat-label">Jami userlar</div>
-            </div>
-            <div class="stat-card yellow">
-              <div class="stat-value" id="statTotalActions">
-                <div class="skeleton skeleton-line w50" style="display:inline-block;margin:0 auto;height:28px"></div>
-              </div>
-              <div class="stat-label">Jami ishlatishlar</div>
-            </div>
+
+        <div class="card v2-card">
+          <div class="v2-card-head">
+            <h3>Bugungi foydalanish</h3>
+          </div>
+          <div id="usageList" class="v2-usage">
+            <div class="skeleton skeleton-line w80" style="height:12px"></div>
+            <div class="skeleton skeleton-line w60" style="height:12px"></div>
+            <div class="skeleton skeleton-line w40" style="height:12px"></div>
           </div>
         </div>
-        <div class="card">
-          <div class="card-title">🏆 Eng faol foydalanuvchilar</div>
-          <div style="display:flex;gap:6px;margin-bottom:12px" id="activeTabs">
-            <button class="active-tab" data-period="today" onclick="loadActiveUsers('today')">Bugun</button>
-            <button class="inactive-tab" data-period="week" onclick="loadActiveUsers('week')">Joriy xafta</button>
-            <button class="inactive-tab" data-period="all" onclick="loadActiveUsers('all')">Umumiy davr</button>
+
+        <div class="card v2-card">
+          <div class="v2-card-head">
+            <h3>Eng faol foydalanuvchilar</h3>
+          </div>
+          <div class="v2-seg" id="activeTabs" role="tablist">
+            <button type="button" class="active-tab" data-period="today" onclick="loadActiveUsers('today')">Bugun</button>
+            <button type="button" class="inactive-tab" data-period="week" onclick="loadActiveUsers('week')">Hafta</button>
+            <button type="button" class="inactive-tab" data-period="all" onclick="loadActiveUsers('all')">Jami</button>
           </div>
           <div id="activeUsersList">
-            <div class="skeleton-row">
-              <div class="skeleton skeleton-circle" style="width:32px;height:32px;flex-shrink:0"></div>
-              <div style="flex:1">
-                <div class="skeleton skeleton-line w60"></div>
-                <div class="skeleton skeleton-line w40" style="height:10px"></div>
-              </div>
-              <div class="skeleton skeleton-line w30" style="height:16px;margin:0"></div>
-            </div>
-            <div class="skeleton-row">
-              <div class="skeleton skeleton-circle" style="width:32px;height:32px;flex-shrink:0"></div>
-              <div style="flex:1">
-                <div class="skeleton skeleton-line w60"></div>
-                <div class="skeleton skeleton-line w40" style="height:10px"></div>
-              </div>
-              <div class="skeleton skeleton-line w30" style="height:16px;margin:0"></div>
-            </div>
-            <div class="skeleton-row">
-              <div class="skeleton skeleton-circle" style="width:32px;height:32px;flex-shrink:0"></div>
-              <div style="flex:1">
-                <div class="skeleton skeleton-line w60"></div>
-                <div class="skeleton skeleton-line w40" style="height:10px"></div>
-              </div>
-              <div class="skeleton skeleton-line w30" style="height:16px;margin:0"></div>
-            </div>
+            <div class="skeleton-row"><div class="skeleton skeleton-circle" style="width:32px;height:32px;flex-shrink:0"></div><div style="flex:1"><div class="skeleton skeleton-line w60"></div><div class="skeleton skeleton-line w40" style="height:10px"></div></div></div>
+            <div class="skeleton-row"><div class="skeleton skeleton-circle" style="width:32px;height:32px;flex-shrink:0"></div><div style="flex:1"><div class="skeleton skeleton-line w60"></div><div class="skeleton skeleton-line w40" style="height:10px"></div></div></div>
           </div>
-        </div>
-        <div class="card">
-          <div class="card-title">API holati</div>
-          <div id="apiStatusList">
-            <div class="skeleton-row">
-              <div class="skeleton skeleton-circle" style="width:8px;height:8px;flex-shrink:0"></div>
-              <div style="flex:1">
-                <div class="skeleton skeleton-line w60" style="height:12px;margin-bottom:4px"></div>
-                <div class="skeleton skeleton-line w40" style="height:10px;margin:0"></div>
-              </div>
-            </div>
-            <div class="skeleton-row">
-              <div class="skeleton skeleton-circle" style="width:8px;height:8px;flex-shrink:0"></div>
-              <div style="flex:1">
-                <div class="skeleton skeleton-line w60" style="height:12px;margin-bottom:4px"></div>
-                <div class="skeleton skeleton-line w40" style="height:10px;margin:0"></div>
-              </div>
-            </div>
-            <div class="skeleton-row">
-              <div class="skeleton skeleton-circle" style="width:8px;height:8px;flex-shrink:0"></div>
-              <div style="flex:1">
-                <div class="skeleton skeleton-line w60" style="height:12px;margin-bottom:4px"></div>
-                <div class="skeleton skeleton-line w40" style="height:10px;margin:0"></div>
-              </div>
-            </div>
-          </div>
+          <button type="button" class="v2-more" id="activeMore" onclick="toggleActiveMore()" hidden>Yana 5 tasini ko'rsatish</button>
         </div>
       </div>
 
@@ -3591,10 +3684,44 @@
 
       <!-- Settings Section -->
       <div class="section" id="secSettings">
-        <div class="section-header">
-          <h2><i class="bi bi-gear"></i> Bot sozlamalari</h2>
+        <div id="setHome">
+          <div class="v2-group-label">Bot</div>
+          <div class="v2-list">
+            <button type="button" class="v2-row" onclick="openSettingsPage('limits')">
+              <span class="v2-row-icon violet"><i class="bi bi-sliders"></i></span>
+              <span class="v2-row-body"><span class="v2-row-title">Default limitlar</span><span class="v2-row-sub" id="setSumLimits">…</span></span>
+              <i class="bi bi-chevron-right v2-row-chev"></i>
+            </button>
+            <button type="button" class="v2-row" onclick="openSettingsPage('mandatory')">
+              <span class="v2-row-icon blue"><i class="bi bi-megaphone"></i></span>
+              <span class="v2-row-body"><span class="v2-row-title">Majburiy guruh / kanal</span><span class="v2-row-sub" id="setSumMandatory">…</span></span>
+              <i class="bi bi-chevron-right v2-row-chev"></i>
+            </button>
+            <button type="button" class="v2-row" onclick="openSettingsPage('admins')">
+              <span class="v2-row-icon green"><i class="bi bi-shield-lock"></i></span>
+              <span class="v2-row-body"><span class="v2-row-title">Adminlar</span><span class="v2-row-sub" id="setSumAdmins">…</span></span>
+              <i class="bi bi-chevron-right v2-row-chev"></i>
+            </button>
+          </div>
+          <div class="v2-group-label">Integratsiyalar</div>
+          <div class="v2-list">
+            <button type="button" class="v2-row" onclick="openSettingsPage('cabinet')">
+              <span class="v2-row-icon pink"><i class="bi bi-people-fill"></i></span>
+              <span class="v2-row-body"><span class="v2-row-title">Kabinet guruhlari</span><span class="v2-row-sub" id="setSumCabinet">…</span></span>
+              <i class="bi bi-chevron-right v2-row-chev"></i>
+            </button>
+            <button type="button" class="v2-row" onclick="navTap('Api', document.querySelector('.nav-item[data-tab=Api]'))">
+              <span class="v2-row-icon yellow"><i class="bi bi-braces-asterisk"></i></span>
+              <span class="v2-row-body"><span class="v2-row-title">Ommaviy API</span><span class="v2-row-sub" id="setSumApi">API bo'limida</span></span>
+              <i class="bi bi-chevron-right v2-row-chev"></i>
+            </button>
+          </div>
         </div>
-        <div class="card collapsible">
+        <div class="shop-title-row set-page-head" id="setPageHead" hidden>
+          <button class="shop-back" onclick="closeSettingsPage()" aria-label="Orqaga"><i class="bi bi-chevron-left"></i></button>
+          <h2 id="setPageTitle"></h2>
+        </div>
+        <div class="card collapsible set-page" data-set-page="limits">
           <button type="button" class="collapse-head" onclick="toggleSettingsCard(this)" aria-expanded="false">
             <span class="collapse-title"><i class="bi bi-sliders"></i>Default limitlar</span>
             <i class="bi bi-chevron-down collapse-chevron"></i>
@@ -3616,7 +3743,7 @@
             Saqlash</button>
           </div></div>
         </div>
-        <div class="card collapsible">
+        <div class="card collapsible set-page" data-set-page="mandatory">
           <button type="button" class="collapse-head" onclick="toggleSettingsCard(this)" aria-expanded="false">
             <span class="collapse-title"><i class="bi bi-megaphone"></i>Majburiy guruh / kanal</span>
             <i class="bi bi-chevron-down collapse-chevron"></i>
@@ -3669,7 +3796,7 @@
           </div>
           </div></div>
         </div>
-        <div class="card collapsible">
+        <div class="card collapsible set-page" data-set-page="admins">
           <button type="button" class="collapse-head" onclick="toggleSettingsCard(this)" aria-expanded="false">
             <span class="collapse-title"><i class="bi bi-shield-lock"></i>Adminlar ro'yxati</span>
             <i class="bi bi-chevron-down collapse-chevron"></i>
@@ -3682,7 +3809,7 @@
           </div>
           </div></div>
         </div>
-        <div class="card collapsible">
+        <div class="card collapsible set-page" data-set-page="cabinet">
           <button type="button" class="collapse-head" onclick="toggleSettingsCard(this)" aria-expanded="false">
             <span class="collapse-title"><i class="bi bi-people-fill"></i>Kabinet guruhlari</span>
             <i class="bi bi-chevron-down collapse-chevron"></i>
@@ -3699,19 +3826,50 @@
           </div>
           </div></div>
         </div>
-        <div class="card collapsible">
-          <button type="button" class="collapse-head" onclick="toggleSettingsCard(this)" aria-expanded="false">
-            <span class="collapse-title"><i class="bi bi-lightning-charge"></i>Ommaviy API (nickname + region)</span>
-            <i class="bi bi-chevron-down collapse-chevron"></i>
-          </button>
-          <div class="collapse-body"><div class="collapse-inner">
-          <div class="api-label">Base URL</div>
-          <div class="pay-copy-row"><code id="apiBaseUrl">—</code><button type="button" class="wl-btn" onclick="copyApiText('apiBaseUrl')" aria-label="Nusxalash"><i class="bi bi-clipboard"></i></button></div>
-          <div class="api-label">Namuna so'rov</div>
-          <div class="pay-copy-row"><code id="apiExample">—</code><button type="button" class="wl-btn" onclick="copyApiText('apiExample')" aria-label="Nusxalash"><i class="bi bi-clipboard"></i></button></div>
-          <div class="hint pay-hint" style="margin-top:6px">Cloudflare edge'da ishlaydi: javob RAM → Cloudflare kesh → manba tartibida olinadi (nickname 30 daqiqa keshda). Token <b>Authorization: Bearer</b>, <b>X-API-Token</b> yoki <b>?token=</b> orqali. Bekor qilingan token 1 daqiqada kuchga kiradi. Limit: token boshiga 60 so'rov/daqiqa. Hujjat: <a href="https://docs-mlbb.nurali.uz" target="_blank" rel="noopener" style="color:var(--accent3)">docs-mlbb.nurali.uz</a></div>
+      </div>
+      <!-- API nazorati -->
+      <div class="section" id="secApi">
+        <div class="v2-kpis">
+          <div class="v2-kpi">
+            <div class="v2-kpi-label"><i class="bi bi-arrow-left-right"></i> Bugun so'rov</div>
+            <div class="v2-kpi-value" id="apiKpiReq">—</div>
+            <div class="v2-kpi-sub" id="apiKpiReqSub">7 kunda —</div>
+          </div>
+          <div class="v2-kpi">
+            <div class="v2-kpi-label"><i class="bi bi-stopwatch"></i> O'rtacha javob</div>
+            <div class="v2-kpi-value" id="apiKpiAvg">—</div>
+            <div class="v2-kpi-sub" id="apiKpiAvgSub">eng uzuni —</div>
+          </div>
+          <div class="v2-kpi">
+            <div class="v2-kpi-label"><i class="bi bi-exclamation-triangle"></i> Bugun xato</div>
+            <div class="v2-kpi-value" id="apiKpiErr">—</div>
+            <div class="v2-kpi-sub" id="apiKpiErrSub">—</div>
+          </div>
+          <div class="v2-kpi">
+            <div class="v2-kpi-label"><i class="bi bi-key"></i> Faol tokenlar</div>
+            <div class="v2-kpi-value" id="apiKpiActive">—</div>
+            <div class="v2-kpi-sub" id="apiKpiActiveSub">—</div>
+          </div>
+        </div>
+        <div class="v2-notice" id="apiMigrationNotice" hidden><i class="bi bi-database-exclamation"></i><span>Statistika uchun Supabase'da <b>030_api_token_stats.sql</b> ni ishga tushiring. Shungacha faqat jami so'rovlar soni ko'rinadi.</span></div>
+        <div class="card v2-card" id="apiChartCard">
+          <div class="v2-card-head"><h3>So'nggi 7 kun</h3><span class="v2-card-meta" id="apiChartMeta"></span></div>
+          <div class="v2-bars" id="apiChart"></div>
+        </div>
 
-          <div class="api-label">Yangi token</div>
+        <div class="card v2-card">
+          <div class="v2-card-head"><h3>Tokenlar <span id="apiTokCount" class="v2-card-meta"></span></h3></div>
+          <div class="v2-seg" id="apiTokFilter" role="tablist">
+            <button type="button" class="active" data-filter="active">Faol</button>
+            <button type="button" data-filter="off">Nofaol</button>
+            <button type="button" data-filter="all">Hammasi</button>
+          </div>
+          <div id="apiTokList"><div style="color:var(--text2);font-size:13px">Yuklanmoqda…</div></div>
+        </div>
+
+        <details class="card v2-fold" id="apiCreateFold">
+          <summary><span><i class="bi bi-plus-circle"></i> Yangi token</span><i class="bi bi-chevron-down"></i></summary>
+          <div class="v2-fold-body">
           <div class="api-row3">
             <input class="settings-input" type="text" id="apiTokTitle" maxlength="80" placeholder="Kim uchun (masalan: shop.uz)">
             <input class="settings-input" type="number" id="apiTokDays" min="1" max="3650" value="365" aria-label="Muddat (kun)">
@@ -3721,8 +3879,18 @@
           <div class="hint pay-hint" style="margin-top:4px">Ikkinchi maydon — amal qilish muddati (kun).</div>
           <div id="apiTokNew"></div>
 
-          <div class="api-label">Tokenlar <span id="apiTokCount"></span></div>
-          <div id="apiTokList"><div style="color:var(--text2);font-size:13px">Yuklanmoqda…</div></div>
+          </div>
+        </details>
+
+        <details class="card v2-fold">
+          <summary><span><i class="bi bi-plug"></i> Ulanish va sinov</span><i class="bi bi-chevron-down"></i></summary>
+          <div class="v2-fold-body">
+
+          <div class="api-label">Base URL</div>
+          <div class="pay-copy-row"><code id="apiBaseUrl">—</code><button type="button" class="wl-btn" onclick="copyApiText('apiBaseUrl')" aria-label="Nusxalash"><i class="bi bi-clipboard"></i></button></div>
+          <div class="api-label">Namuna so'rov</div>
+          <div class="pay-copy-row"><code id="apiExample">—</code><button type="button" class="wl-btn" onclick="copyApiText('apiExample')" aria-label="Nusxalash"><i class="bi bi-clipboard"></i></button></div>
+          <div class="hint pay-hint" style="margin-top:6px">Cloudflare edge'da ishlaydi: javob RAM → Cloudflare kesh → manba tartibida olinadi (nickname 30 daqiqa keshda). Token <b>Authorization: Bearer</b>, <b>X-API-Token</b> yoki <b>?token=</b> orqali. Bekor qilingan token 1 daqiqada kuchga kiradi. Limit: token boshiga 60 so'rov/daqiqa. Hujjat: <a href="https://docs-mlbb.nurali.uz" target="_blank" rel="noopener" style="color:var(--accent3)">docs-mlbb.nurali.uz</a></div>
 
           <div class="api-label">Sinab ko'rish</div>
           <input class="settings-input" type="text" id="apiTryToken" autocomplete="off" spellcheck="false" placeholder="Token (mlbb_…)" style="margin-bottom:8px">
@@ -3732,8 +3900,8 @@
             <button class="wl-btn" id="apiTryBtn" onclick="tryPublicApi()"><i class="bi bi-play-fill"></i></button>
           </div>
           <pre class="api-try-out" id="apiTryOut" hidden></pre>
-          </div></div>
-        </div>
+                    </div>
+        </details>
       </div>
     </div>
 
@@ -3743,8 +3911,9 @@
         <div class="nav-indicator" aria-hidden="true"></div>
         <div class="nav-item active" onclick="navTap('Dashboard', this)"><i class="bi bi-speedometer2"></i>Asosiy</div>
         <div class="nav-item" onclick="navTap('Users', this)"><i class="bi bi-people"></i>Userlar</div>
-        <div class="nav-item" onclick="navTap('Shop', this)"><i class="bi bi-shop"></i>Do'kon</div>
-        <div class="nav-item" onclick="navTap('Settings', this)"><i class="bi bi-gear"></i>Sozlamalar</div>
+        <div class="nav-item" data-tab="Shop" onclick="navTap('Shop', this)"><i class="bi bi-shop"></i>Do'kon</div>
+        <div class="nav-item" data-tab="Api" onclick="navTap('Api', this)"><i class="bi bi-braces-asterisk"></i>API</div>
+        <div class="nav-item" data-tab="Settings" onclick="navTap('Settings', this)"><i class="bi bi-gear"></i>Sozlamalar</div>
       </div>
       <div class="nav-feat" onclick="openFeat()" role="button" aria-label="Feat" title="Feat"><i class="bi bi-magic"></i></div>
     </div>
@@ -3759,7 +3928,14 @@
         <button class="refresh-btn" style="margin:0" onclick="loadWalletAdmin()" aria-label="Yangilash"><i class="bi bi-arrow-clockwise"></i></button>
       </div>
 
-      <div class="pay-hero" id="payHero">
+      <div class="v2-seg pay-tabs" id="payTabs" role="tablist">
+        <button type="button" data-pay-tab="overview" class="active">Umumiy</button>
+        <button type="button" data-pay-tab="ops">Amallar <span class="v2-badge" id="payOpsBadge" hidden></span></button>
+        <button type="button" data-pay-tab="journal">Jurnal</button>
+        <button type="button" data-pay-tab="setup">Sozlash</button>
+      </div>
+
+      <div class="pay-hero" id="payHero" data-pay-pane="overview">
         <div class="pay-hero-top">
           <span class="pay-dot" id="payDot"></span>
           <div class="pay-hero-body">
@@ -3771,15 +3947,15 @@
         <div class="pay-test-result" id="payTestResult" hidden></div>
       </div>
 
-      <div class="pay-stats" id="payStats"></div>
-      <div class="pay-chart" id="payChart" aria-hidden="true"></div>
+      <div class="pay-stats" id="payStats" data-pay-pane="overview"></div>
+      <div class="pay-chart" id="payChart" aria-hidden="true" data-pay-pane="overview"></div>
 
-      <details class="wl-card" data-wl-key="health" open>
+      <details class="wl-card" data-wl-key="health" data-pay-pane="overview" open>
         <summary><h3><i class="bi bi-heart-pulse"></i> Tizim holati</h3><span class="wl-count" id="payHealthCount"></span><i class="bi bi-chevron-down wl-chev"></i></summary>
         <div class="wl-body"><div id="payHealth"></div></div>
       </details>
 
-      <details class="wl-card" data-wl-key="pending" open>
+      <details class="wl-card" data-wl-key="pending" data-pay-pane="ops" open>
         <summary><h3><i class="bi bi-hourglass-split"></i> Kutilayotgan to'lovlar</h3><span class="wl-count" id="wlPendingCount"></span><i class="bi bi-chevron-down wl-chev"></i></summary>
         <div class="wl-body">
         <div class="wl-status" id="wlStatus"></div>
@@ -3787,7 +3963,7 @@
         </div>
       </details>
 
-      <details class="wl-card" data-wl-key="cards">
+      <details class="wl-card" data-wl-key="cards" data-pay-pane="ops">
         <summary><h3><i class="bi bi-credit-card"></i> Kuzatilayotgan kartalar</h3><span class="wl-count pay-count-plain" id="payCardsCount"></span><i class="bi bi-chevron-down wl-chev"></i></summary>
         <div class="wl-body">
           <div class="hint pay-hint">Hamyon to'lovni siz @HumoCardBot / @CardXabarBot orqali ulagan kartalarga yo'naltiradi va shu kartalarga kelgan bildirishnomalarni kuzatadi. Bu yerda — so'nggi 7 kunda qaysi kartaga nima tushgani.</div>
@@ -3795,7 +3971,7 @@
         </div>
       </details>
 
-      <details class="wl-card" data-wl-key="provider">
+      <details class="wl-card" data-wl-key="provider" data-pay-pane="setup">
         <summary><h3><i class="bi bi-plug"></i> Provayder va kalitlar</h3><i class="bi bi-chevron-down wl-chev"></i></summary>
         <div class="wl-body">
           <div class="pay-seg" id="payModeSeg" role="radiogroup" aria-label="Provayder">
@@ -3837,7 +4013,7 @@
         </div>
       </details>
 
-      <details class="wl-card" data-wl-key="journal">
+      <details class="wl-card" data-wl-key="journal" data-pay-pane="journal">
         <summary><h3><i class="bi bi-journal-text"></i> Jurnal</h3><span class="wl-count" id="payJournalCount"></span><i class="bi bi-chevron-down wl-chev"></i></summary>
         <div class="wl-body">
           <div class="pay-filter" id="payJournalFilter">
@@ -3849,7 +4025,7 @@
         </div>
       </details>
 
-      <details class="wl-card" data-wl-key="user">
+      <details class="wl-card" data-wl-key="user" data-pay-pane="ops">
         <summary><h3><i class="bi bi-person-badge"></i> Foydalanuvchi balansi</h3><i class="bi bi-chevron-down wl-chev"></i></summary>
         <div class="wl-body">
         <div style="display:flex;gap:8px">
@@ -3860,14 +4036,14 @@
         </div>
       </details>
 
-      <details class="wl-card" data-wl-key="orders">
+      <details class="wl-card" data-wl-key="orders" data-pay-pane="ops">
         <summary><h3><i class="bi bi-receipt"></i> Balansdan xaridlar</h3><span class="wl-count" id="wlOrdersCount"></span><i class="bi bi-chevron-down wl-chev"></i></summary>
         <div class="wl-body">
         <div id="wlOrders"></div>
         </div>
       </details>
 
-      <details class="wl-card" data-wl-key="config">
+      <details class="wl-card" data-wl-key="config" data-pay-pane="setup">
         <summary><h3><i class="bi bi-credit-card-2-front"></i> Admin kartasi va limitlar</h3><i class="bi bi-chevron-down wl-chev"></i></summary>
         <div class="wl-body">
         <div class="hint pay-hint">Provayder karta bermasa (ElderPay api rejimi, qo'lda rejim) mijozga shu karta ko'rsatiladi. Hamyon rejimida karta Hamyon'ning o'zidan keladi.</div>
@@ -3928,6 +4104,54 @@
       <div class="modal-actions">
         <button class="btn-cancel" onclick="closeModal()">Bekor qilish</button>
         <button class="btn-save" id="modalSaveBtn" onclick="saveUser()"><i class="bi bi-floppy"></i> Saqlash</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- API nazorati: token tafsilotlari -->
+  <div class="modal-overlay" id="apiTokModal">
+    <div class="modal v2-tok-modal">
+      <div class="modal-handle"></div>
+      <div class="v2-tok-head">
+        <div style="min-width:0">
+          <h2 id="apiTokModalTitle">Token</h2>
+          <div class="v2-tok-prefix" id="apiTokModalPrefix"></div>
+        </div>
+        <span class="v2-pill" id="apiTokModalState"></span>
+      </div>
+
+      <div class="v2-tok-row">
+        <div>
+          <div class="v2-tok-label">Holat</div>
+          <div class="v2-tok-hint" id="apiTokActiveHint">O'zgarish 1 daqiqada kuchga kiradi</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="apiTokActive" onchange="setApiTokActive(this.checked)"><span class="slider"></span></label>
+      </div>
+
+      <div class="v2-tok-block">
+        <div class="v2-tok-label">Muddat: <b id="apiTokExpiry">—</b> <span class="v2-tok-hint" id="apiTokLeft"></span></div>
+        <div class="v2-shift">
+          <button type="button" onclick="shiftApiTok(-30)">−30</button>
+          <button type="button" onclick="shiftApiTok(-7)">−7</button>
+          <button type="button" onclick="shiftApiTok(-1)">−1</button>
+          <button type="button" class="plus" onclick="extendApiTokFromDetail()"><i class="bi bi-calendar-plus"></i> Uzaytirish</button>
+        </div>
+        <div class="v2-until-row">
+          <input type="date" id="apiTokUntil" aria-label="Yangi muddat sanasi">
+          <button type="button" class="wl-btn" onclick="setApiTokUntil()">Sanaga qo'yish</button>
+        </div>
+        <div class="v2-tok-hint">Qisqartirishda egasiga xabar yuborilmaydi. Uzaytirish — egasiga bot orqali xabar bilan.</div>
+      </div>
+
+      <div class="v2-tok-label" style="margin-top:4px">So'nggi 14 kun</div>
+      <div id="apiTokStats"></div>
+      <div class="v2-bars small" id="apiTokChart"></div>
+
+      <div class="v2-tok-label" style="margin-top:14px">Oxirgi so'rovlar</div>
+      <div id="apiTokRecent" class="v2-recent"></div>
+
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeApiTokModal()">Yopish</button>
       </div>
     </div>
   </div>
@@ -4359,7 +4583,8 @@
         }
       }
 
-      var TAB_ORDER = ["Dashboard", "Users", "Shop", "Settings"];
+      var TAB_ORDER = ["Dashboard", "Users", "Shop", "Api", "Settings"];
+      var TAB_TITLES = { Dashboard: "Asosiy", Users: "Foydalanuvchilar", Shop: "Do'kon", Api: "API nazorati", Settings: "Sozlamalar" };
       var tabScroll = {};
 
       // Barmoq bilan chapga/o'ngga surib bo'lim almashtirish. Gorizontal
@@ -4421,8 +4646,11 @@
           item.classList.toggle("active", tabs[i] === name);
         });
         moveNavIndicator(document.getElementById("bottomNav"), changed);
+        var titleEl = document.getElementById("headerTitle");
+        if (titleEl) titleEl.textContent = TAB_TITLES[name] || name;
         if (name === "Users" && allUsers.length === 0) loadUsers();
-        if (name === "Settings") { loadSettings(); loadMandatorySettings(); loadCabinetGroups(); loadApiTokens(); }
+        if (name === "Settings") { loadSettings(); loadMandatorySettings(); loadCabinetGroups(); }
+        if (name === "Api") loadApiSection();
         if (name === "Shop") {
           if (fmView === "list") reloadFirstmailsKeepingPosition();
           else if (dnView !== "none") loadDonat();
@@ -4433,6 +4661,19 @@
         updateShopFab();
       }
       window.switchTab = switchTab;
+
+      // Sarlavhadagi "Yangilash" — faqat ochiq bo'limni qayta yuklaydi.
+      function refreshCurrentTab() {
+        hapticLight();
+        var btn = document.getElementById("headerRefresh");
+        if (btn) { btn.classList.add("spin"); setTimeout(function () { btn.classList.remove("spin"); }, 900); }
+        if (currentTab === "Dashboard") { loadStats(); loadActiveUsers(currentActivePeriod); }
+        else if (currentTab === "Users") loadUsers(true);
+        else if (currentTab === "Shop") switchTab("Shop");
+        else if (currentTab === "Api") loadApiSection();
+        else if (currentTab === "Settings") { loadSettings(); loadMandatorySettings(); loadCabinetGroups(); }
+      }
+      window.refreshCurrentTab = refreshCurrentTab;
 
       /* -----------------------------------------------------------------------
          Feat bo'limi — eshik (door) animatsiyasi + sound effektlar
@@ -4535,6 +4776,45 @@
       }
       window.closeFeat = closeFeat;
 
+      // To'lovlar: 4 ta tab (Umumiy · Amallar · Jurnal · Sozlash).
+      var PAY_TAB_KEY = "mlbb_admin_pay_tab";
+      function setPayTab(name, silent) {
+        var tabs = document.getElementById("payTabs");
+        if (!tabs.querySelector('[data-pay-tab="' + name + '"]')) name = "overview";
+        tabs.querySelectorAll("[data-pay-tab]").forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-pay-tab") === name); });
+        document.querySelectorAll("#featScreen [data-pay-pane]").forEach(function (el) {
+          var on = el.getAttribute("data-pay-pane") === name;
+          el.classList.toggle("pane-on", on);
+        });
+        // Bitta kartali tablarda karta doim ochiq.
+        var cards = document.querySelectorAll('#featScreen details[data-pay-pane="' + name + '"]');
+        if (cards.length === 1) cards[0].open = true;
+        try { localStorage.setItem(PAY_TAB_KEY, name); } catch (e) { /* ixtiyoriy */ }
+        var scroller = document.getElementById("featScroll");
+        if (scroller && !silent) scroller.scrollTop = 0;
+        if (!silent) hapticLight();
+      }
+      window.setPayTab = setPayTab;
+      document.getElementById("payTabs").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-pay-tab]");
+        if (b) setPayTab(b.getAttribute("data-pay-tab"));
+      });
+      (function initPayTabs() {
+        var saved = "overview";
+        try { saved = localStorage.getItem(PAY_TAB_KEY) || "overview"; } catch (e) { /* ixtiyoriy */ }
+        setPayTab(saved, true);
+        // "Amallar" tabidagi belgi — kutilayotgan to'lovlar soni.
+        var src = document.getElementById("wlPendingCount");
+        var badge = document.getElementById("payOpsBadge");
+        var sync = function () {
+          var n = parseInt(String(src.textContent || "").replace(/\D+/g, ""), 10);
+          badge.hidden = !(n > 0);
+          badge.textContent = n > 0 ? String(n) : "";
+        };
+        if (src && window.MutationObserver) new MutationObserver(sync).observe(src, { childList: true, characterData: true, subtree: true });
+        sync();
+      })();
+
       // Indikatorning boshlang'ich joyi (animatsiyasiz) va o'lcham o'zgarganda qayta hisoblash.
       function syncNavIndicator() { moveNavIndicator(document.getElementById("bottomNav"), false); }
       syncNavIndicator();
@@ -4576,6 +4856,7 @@
 
         api("get_active_users", { period: currentActivePeriod, limit: 10 }).then(function (result) {
           if (!result.ok || !result.data.users || result.data.users.length === 0) {
+            document.getElementById("activeMore").hidden = true;
             list.innerHTML = '<div class="empty" style="padding:20px;color:var(--text2);font-size:13px">Bu davrda foydalanish qayd etilmagan.</div>';
             return;
           }
@@ -4598,7 +4879,7 @@
 
             lastActiveUsers[String(u.user_id)] = u;
 
-            html += '<div class="' + esc(rowClass) + '" onclick="openActiveUserById(\'' + esc(String(u.user_id)) + '\')">';
+            html += '<div class="' + esc(rowClass) + (u.rank > 5 ? " v2-extra" : "") + '" onclick="openActiveUserById(\'' + esc(String(u.user_id)) + '\')">';
             html += '<div class="active-rank ' + esc(rankClass) + '">' + rankContent + '</div>';
             html += '<div class="active-info">';
             html += '<div class="active-name">' + esc(name) + '</div>';
@@ -4608,9 +4889,24 @@
             html += '</div>';
           });
           list.innerHTML = html;
+          list.classList.remove("show-all");
+          var more = document.getElementById("activeMore");
+          var extra = result.data.users.filter(function (u) { return u.rank > 5; }).length;
+          more.hidden = extra === 0;
+          more.textContent = "Yana " + extra + " tasini ko'rsatish";
         });
       }
       window.loadActiveUsers = loadActiveUsers;
+
+      function toggleActiveMore() {
+        var list = document.getElementById("activeUsersList");
+        var more = document.getElementById("activeMore");
+        var open = !list.classList.contains("show-all");
+        list.classList.toggle("show-all", open);
+        more.textContent = open ? "Kamroq ko'rsatish" : "Yana " + list.querySelectorAll(".v2-extra").length + " tasini ko'rsatish";
+        hapticLight();
+      }
+      window.toggleActiveMore = toggleActiveMore;
 
       var ACTIVE_ACTION_LABELS = {
         server_check: "🔎 Server tekshiruv",
@@ -4681,19 +4977,40 @@
       /* -----------------------------------------------------------------------
          Dashboard
       ----------------------------------------------------------------------- */
+      var USAGE_ITEMS = [
+        ["server_check", "Server aniqlash", "bi-search", "blue"],
+        ["full_info", "To'liq ma'lumot", "bi-file-earmark-text", "pink"],
+        ["reset_pw", "Parolni tiklash", "bi-unlock", "green"],
+        ["start", "Start", "bi-person-plus", "violet"],
+        ["feedback", "Fikr yuborish", "bi-chat-dots", "blue"],
+        ["device_logout", "Qurilmalardan chiqish", "bi-phone-flip", "yellow"],
+        ["change_email", "Email almashtirish", "bi-envelope-arrow-up", "pink"]
+      ];
+
+      function renderUsage(breakdown) {
+        var box = document.getElementById("usageList");
+        var items = USAGE_ITEMS.map(function (it) { return { key: it[0], label: it[1], icon: it[2], tone: it[3], count: Number(breakdown[it[0]]) || 0 }; });
+        var used = items.filter(function (it) { return it.count > 0; }).sort(function (a, b) { return b.count - a.count; });
+        var idle = items.filter(function (it) { return it.count === 0; });
+        var max = used.length ? used[0].count : 0;
+        var html = used.map(function (it) {
+          var pct = max ? Math.max(4, Math.round(it.count / max * 100)) : 0;
+          return '<div class="v2-usage-row ' + it.tone + '"><i class="bi ' + it.icon + '"></i><div class="v2-usage-main"><div class="v2-usage-top"><span>' + esc(it.label) + '</span><b>' + formatNum(it.count) + '</b></div><div class="v2-usage-bar"><span style="width:' + pct + '%"></span></div></div></div>';
+        }).join("");
+        if (!used.length) html = '<div class="v2-empty">Bugun hali hech narsa ishlatilmagan.</div>';
+        if (idle.length && used.length) html += '<div class="v2-usage-idle">Bugun ishlatilmagan: ' + idle.map(function (it) { return esc(it.label); }).join(", ") + '</div>';
+        box.innerHTML = html;
+      }
+
       function loadStats() {
         api("get_stats").then(function (result) {
           if (!result.ok) return;
           var d = result.data;
           var b = d.todayBreakdown || {};
-          animateNumber("actCheck", b.server_check || 0);
-          animateNumber("actFullInfo", b.full_info || 0);
-          animateNumber("actResetPw", b.reset_pw || 0);
-          animateNumber("actStart", b.start || 0);
-          animateNumber("actFeedback", b.feedback || 0);
-          animateNumber("actDeviceLogout", b.device_logout || 0);
-          animateNumber("actChangeEmail", b.change_email || 0);
+          var todayTotal = USAGE_ITEMS.reduce(function (sum, it) { return sum + (Number(b[it[0]]) || 0); }, 0);
+          renderUsage(b);
           animateNumber("statDaily", d.dailyUsers || 0);
+          animateNumber("statToday", todayTotal);
           animateNumber("statMonthly", d.monthlyUsers || 0);
           animateNumber("statTotalUsers", d.totalUsers || 0);
           animateNumber("statTotalActions", d.totalActions || 0);
@@ -4725,26 +5042,43 @@
         return Number(n).toLocaleString("uz-UZ");
       }
 
+      function setHealth(state, text) {
+        var dot = document.getElementById("healthDot");
+        dot.className = "v2-dot " + state;
+        document.getElementById("healthText").textContent = text;
+        document.getElementById("healthPill").className = "v2-health " + state;
+      }
+
       function loadApiStatus() {
         var list = document.getElementById("apiStatusList");
-        list.innerHTML =
-          '<div class="skeleton-row"><div class="skeleton skeleton-circle" style="width:8px;height:8px;flex-shrink:0"></div><div style="flex:1"><div class="skeleton skeleton-line w60" style="height:12px;margin-bottom:4px"></div><div class="skeleton skeleton-line w40" style="height:10px;margin:0"></div></div></div>' +
-          '<div class="skeleton-row"><div class="skeleton skeleton-circle" style="width:8px;height:8px;flex-shrink:0"></div><div style="flex:1"><div class="skeleton skeleton-line w60" style="height:12px;margin-bottom:4px"></div><div class="skeleton skeleton-line w40" style="height:10px;margin:0"></div></div></div>' +
-          '<div class="skeleton-row"><div class="skeleton skeleton-circle" style="width:8px;height:8px;flex-shrink:0"></div><div style="flex:1"><div class="skeleton skeleton-line w60" style="height:12px;margin-bottom:4px"></div><div class="skeleton skeleton-line w40" style="height:10px;margin:0"></div></div></div>';
-
+        setHealth("", "Xizmatlar tekshirilmoqda…");
         api("check_api_status").then(function (result) {
           if (!result.ok) {
-            list.innerHTML = '<div class="status-row"><div class="status-dot err"></div><div class="status-info"><div class="status-name">Xatolik</div></div></div>';
+            setHealth("err", "Holatni tekshirib bo'lmadi");
+            list.innerHTML = makeStatusRow(false, "Server", "check_api_status xatosi");
             return;
           }
           var d = result.data;
-          var html = "";
-          html += makeStatusRow(d.supabase, "Supabase", d.supabaseError || (d.supabase ? "Ulandi" : "Ulanmagan"));
-          html += makeStatusRow(d.telegram, "Telegram Bot", d.telegramError || (d.botUsername ? "@" + d.botUsername : (d.telegram ? "Ulandi" : "Ulanmagan")));
-          html += makeStatusRow(d.fullInfoApi, "Full Info API", d.fullInfoApiError || d.fullInfoApiUrl || "Tekshirilmoqda");
-          list.innerHTML = html;
-        });
+          var rows = [
+            [d.supabase, "Supabase", d.supabaseError || (d.supabase ? "Ulandi" : "Ulanmagan")],
+            [d.telegram, "Telegram Bot", d.telegramError || (d.botUsername ? "@" + d.botUsername : (d.telegram ? "Ulandi" : "Ulanmagan"))],
+            [d.fullInfoApi, "Full Info API", d.fullInfoApiError || d.fullInfoApiUrl || "Tekshirilmoqda"]
+          ];
+          var bad = rows.filter(function (r) { return !r[0]; });
+          if (!bad.length) setHealth("ok", "Barcha xizmatlar ishlayapti");
+          else setHealth("err", bad.length + " ta xizmatda muammo: " + bad.map(function (r) { return r[1]; }).join(", "));
+          list.innerHTML = rows.map(function (r) { return makeStatusRow(r[0], r[1], r[2]); }).join("");
+        }).catch(function () { setHealth("err", "Holatni tekshirib bo'lmadi"); });
       }
+
+      function toggleHealth() {
+        var list = document.getElementById("apiStatusList");
+        var pill = document.getElementById("healthPill");
+        list.hidden = !list.hidden;
+        pill.setAttribute("aria-expanded", list.hidden ? "false" : "true");
+        hapticLight();
+      }
+      window.toggleHealth = toggleHealth;
 
       function makeStatusRow(ok, name, detail) {
         return '<div class="status-row"><div class="status-dot ' + (ok ? "ok" : "err") + '"></div><div class="status-info"><div class="status-name">' + esc(name) + '</div><div class="status-detail">' + esc(detail || "") + '</div></div></div>';
@@ -4890,6 +5224,61 @@
         head.setAttribute("aria-expanded", open ? "true" : "false");
       }
       window.toggleSettingsCard = toggleSettingsCard;
+
+      // Sozlamalar: ro'yxat → alohida sahifa (kartalar o'sha, faqat bittasi ko'rinadi).
+      var SETTINGS_PAGE_TITLES = { limits: "Default limitlar", mandatory: "Majburiy guruh / kanal", admins: "Adminlar", cabinet: "Kabinet guruhlari" };
+      function openSettingsPage(key) {
+        hapticLight();
+        var sec = document.getElementById("secSettings");
+        sec.classList.add("page-open");
+        document.getElementById("setHome").hidden = true;
+        document.getElementById("setPageHead").hidden = false;
+        document.getElementById("setPageTitle").textContent = SETTINGS_PAGE_TITLES[key] || "";
+        sec.querySelectorAll(".set-page").forEach(function (card) {
+          var on = card.getAttribute("data-set-page") === key;
+          card.classList.toggle("page-on", on);
+          card.classList.toggle("open", on);
+        });
+        var content = document.getElementById("content");
+        if (content) content.scrollTop = 0;
+      }
+      window.openSettingsPage = openSettingsPage;
+
+      function closeSettingsPage() {
+        hapticLight();
+        var sec = document.getElementById("secSettings");
+        sec.classList.remove("page-open");
+        document.getElementById("setHome").hidden = false;
+        document.getElementById("setPageHead").hidden = true;
+        sec.querySelectorAll(".set-page").forEach(function (card) { card.classList.remove("page-on", "open"); });
+        updateSettingsSummary();
+      }
+      window.closeSettingsPage = closeSettingsPage;
+
+      function updateSettingsSummary() {
+        var fi = document.getElementById("setFullInfoLimit").value;
+        var rp = document.getElementById("setResetPwLimit").value;
+        document.getElementById("setSumLimits").textContent = "To'liq ma'lumot " + fi + " · Parol " + rp;
+        var mStatus = document.getElementById("mandatoryStatus").textContent.trim();
+        var mName = document.getElementById("mandatoryGroupName").textContent.trim();
+        var mOn = document.getElementById("mandatoryEnabled").checked;
+        document.getElementById("setSumMandatory").textContent = mName ? (mOn ? "Yoqilgan · " : "O'chirilgan · ") + mName : (mStatus || "Sozlanmagan");
+        document.getElementById("setSumAdmins").textContent = adminIds.length + " ta admin";
+        var groups = typeof cgItems !== "undefined" && cgItems ? cgItems.length : 0;
+        document.getElementById("setSumCabinet").textContent = groups ? groups + " ta guruh" : "Guruh qo'shilmagan";
+      }
+      (function watchSettingsSummary() {
+        var timer = null;
+        var schedule = function () { clearTimeout(timer); timer = setTimeout(updateSettingsSummary, 60); };
+        ["adminList", "cgList", "mandatoryStatus", "mandatoryGroupName"].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el && window.MutationObserver) new MutationObserver(schedule).observe(el, { childList: true, subtree: true, characterData: true });
+        });
+        ["setFullInfoLimit", "setResetPwLimit", "mandatoryEnabled"].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) { el.addEventListener("input", schedule); el.addEventListener("change", schedule); }
+        });
+      })();
 
       function debounceSearch() {
         clearTimeout(searchTimeout);
@@ -5077,6 +5466,7 @@
           if (result.ok && result.data) {
             document.getElementById("setFullInfoLimit").value = result.data.defaultFullinfoQuota || 3;
             document.getElementById("setResetPwLimit").value = result.data.defaultResetPwQuota || 3;
+            updateSettingsSummary();
           }
         });
 
@@ -5354,8 +5744,79 @@
           'curl -H "Authorization: Bearer <token>" "' + base + '/check?id=1290132154&zone=15246"';
       }
 
+      // ---- API nazorati bo'limi
+      var apiTokFilter = "active";
+      var apiTokensCache = [];
+      var apiPerTokenToday = {};
+      var apiStatsMissing = false;
+
+      function apiTokState(t) {
+        if (t.is_revoked) return { key: "off", label: "Nofaol", tone: "muted" };
+        var left = new Date(t.expires_at).getTime() - Date.now();
+        if (left <= 0) return { key: "expired", label: "Muddati o'tgan", tone: "err" };
+        if (left < 7 * 86400000) return { key: "soon", label: Math.max(1, Math.ceil(left / 86400000)) + " kun qoldi", tone: "warn" };
+        return { key: "active", label: "Faol", tone: "ok" };
+      }
+
+      function fmtMs(ms) {
+        if (ms === null || ms === undefined || !isFinite(ms)) return "—";
+        return ms >= 1000 ? (ms / 1000).toFixed(ms >= 10000 ? 0 : 1) + " s" : Math.round(ms) + " ms";
+      }
+
+      function renderBars(boxId, series, opts) {
+        var box = document.getElementById(boxId);
+        if (!box) return;
+        opts = opts || {};
+        if (!series || !series.length) { box.innerHTML = '<div class="v2-empty">Ma\'lumot yo\'q</div>'; return; }
+        var max = series.reduce(function (m, d) { return Math.max(m, d.requests || 0); }, 0);
+        var wd = ["Ya", "Du", "Se", "Ch", "Pa", "Ju", "Sh"];
+        box.innerHTML = series.map(function (d, idx) {
+          var h = max ? Math.max(d.requests ? 6 : 2, Math.round((d.requests || 0) / max * 100)) : 2;
+          var errH = d.requests ? Math.round(((d.errors || 0) + (d.rate_limited || 0)) / d.requests * h) : 0;
+          var date = new Date(d.day + "T12:00:00+05:00");
+          var label = opts.dates ? String(date.getDate()) : (idx === series.length - 1 ? "Bugun" : wd[date.getDay()]);
+          var title = d.day + ": " + formatNum(d.requests || 0) + " so'rov" + (d.errors ? ", " + d.errors + " xato" : "") + (d.avg_ms ? ", o'rtacha " + fmtMs(d.avg_ms) : "");
+          return '<div class="v2-bar" title="' + esc(title) + '"><span class="v2-bar-val">' + (d.requests ? formatNum(d.requests) : "") + '</span><div class="v2-bar-col" style="height:' + h + '%"><i style="height:' + (h ? Math.round(errH / h * 100) : 0) + '%"></i></div><span class="v2-bar-lbl">' + label + '</span></div>';
+        }).join("");
+      }
+
+      function loadApiSection() {
+        loadApiTokens();
+        api("api_stats_overview", { days: 7 }).then(function (r) {
+          var d = (r && r.data) || {};
+          apiStatsMissing = Boolean(d.migrationMissing);
+          document.getElementById("apiMigrationNotice").hidden = !apiStatsMissing;
+          document.getElementById("apiChartCard").hidden = apiStatsMissing;
+          apiPerTokenToday = d.perTokenToday || {};
+          var t = d.today || {};
+          var p = d.period || {};
+          document.getElementById("apiKpiReq").textContent = apiStatsMissing ? "—" : formatNum(t.requests || 0);
+          document.getElementById("apiKpiReqSub").textContent = apiStatsMissing ? "statistika yo'q" : "7 kunda " + formatNum(p.requests || 0);
+          document.getElementById("apiKpiAvg").textContent = fmtMs(t.avg_ms);
+          document.getElementById("apiKpiAvgSub").textContent = "eng uzuni " + fmtMs(t.max_ms);
+          var errToday = (t.errors || 0);
+          var errEl = document.getElementById("apiKpiErr");
+          errEl.textContent = apiStatsMissing ? "—" : formatNum(errToday);
+          errEl.classList.toggle("bad", errToday > 0);
+          document.getElementById("apiKpiErrSub").textContent = apiStatsMissing ? "—" : formatNum(t.rate_limited || 0) + " limit · " + formatNum(t.not_found || 0) + " topilmadi";
+          document.getElementById("apiChartMeta").textContent = apiStatsMissing ? "" : "o'rtacha " + fmtMs(p.avg_ms);
+          renderBars("apiChart", d.series || []);
+          renderApiTokens();
+        });
+      }
+      window.loadApiSection = loadApiSection;
+
+      document.getElementById("apiTokFilter").addEventListener("click", function (e) {
+        var btn = e.target.closest("button[data-filter]");
+        if (!btn) return;
+        apiTokFilter = btn.getAttribute("data-filter");
+        this.querySelectorAll("button").forEach(function (b) { b.classList.toggle("active", b === btn); });
+        hapticLight();
+        renderApiTokens();
+      });
+
       function loadApiTokens() {
-        api("api_tokens_list").then(function (result) {
+        return api("api_tokens_list").then(function (result) {
           var data = result.data || {};
           setApiBase(data.baseUrl);
           var box = document.getElementById("apiTokList");
@@ -5363,46 +5824,180 @@
             box.innerHTML = '<div style="color:var(--red);font-size:13px">Tokenlarni yuklab bo\'lmadi</div>';
             return;
           }
-          var tokens = data.tokens || [];
-          var now = Date.now();
-          var active = tokens.filter(function (t) { return !t.is_revoked && new Date(t.expires_at).getTime() > now; });
-          document.getElementById("apiTokCount").textContent = "(" + active.length + " faol)";
-          if (!tokens.length) {
-            box.innerHTML = '<div style="color:var(--text2);font-size:13px">Hali token yo\'q</div>';
-            return;
-          }
-          box.innerHTML = tokens.map(function (t) {
-            var expired = new Date(t.expires_at).getTime() <= now;
-            var state = t.is_revoked ? '<span class="bad">bekor qilingan</span>' : (expired ? '<span class="bad">muddati o\'tgan</span>' : "gacha " + apiDate(t.expires_at));
-            return '<div class="cg-item' + (t.is_revoked ? "" : " api-tok-item") + '" data-api-ext="' + t.id + '"><i class="bi bi-key' + (t.is_revoked || expired ? "" : "-fill") + '"></i>' +
-              '<div class="cg-body"><div class="cg-name">' + esc(t.title || "—") + " · " + esc(t.token_prefix) + "</div>" +
-              '<div class="api-meta">' + state + " · " + formatNum(t.usage_count || 0) + " so'rov · oxirgi: " + apiDate(t.last_used_at) +
-              (t.owner_user_id ? ' · <i class="bi bi-person"></i> ' + esc(String(t.owner_user_id)) : "") + "</div></div>" +
-              (t.is_revoked ? "" : '<button class="cg-act red" data-api-revoke="' + t.id + '" aria-label="Bekor qilish"><i class="bi bi-x-lg"></i></button>') +
-              "</div>";
-          }).join("");
+          apiTokensCache = data.tokens || [];
           apiTokensById = {};
-          tokens.forEach(function (t) { apiTokensById[String(t.id)] = t; });
-          box.querySelectorAll("[data-api-ext]").forEach(function (el) {
-            el.addEventListener("click", function (e) {
-              if (e.target.closest("[data-api-revoke]")) return;
-              var t = apiTokensById[el.getAttribute("data-api-ext")];
-              if (t && !t.is_revoked) openApiExtend(t);
-            });
-          });
-          box.querySelectorAll("[data-api-revoke]").forEach(function (el) {
-            el.addEventListener("click", function (e) {
-              e.stopPropagation();
-              if (!confirm("Bu tokenni bekor qilasizmi? Uni ishlatayotgan tizim 1 daqiqada to'xtaydi.")) return;
-              hapticLight();
-              api("api_token_revoke", { id: el.getAttribute("data-api-revoke") }).then(function (r) {
-                showToast(r.ok ? "✅ Token bekor qilindi" : "❌ Xatolik", r.ok ? "success" : "error");
-                loadApiTokens();
-              });
-            });
-          });
+          apiTokensCache.forEach(function (t) { apiTokensById[String(t.id)] = t; });
+          renderApiTokens();
+          if (apiTokModalId && apiTokensById[apiTokModalId]) fillApiTokModal(apiTokensById[apiTokModalId], false);
         });
       }
+
+      function renderApiTokens() {
+        var box = document.getElementById("apiTokList");
+        var tokens = apiTokensCache;
+        var counts = { active: 0, off: 0 };
+        tokens.forEach(function (t) { var st = apiTokState(t); if (st.key === "active" || st.key === "soon") counts.active += 1; else counts.off += 1; });
+        document.getElementById("apiTokCount").textContent = "· " + counts.active + " faol";
+        document.getElementById("apiKpiActive").textContent = formatNum(counts.active);
+        document.getElementById("apiKpiActiveSub").textContent = counts.off + " ta nofaol / tugagan";
+        var shown = tokens.filter(function (t) {
+          var k = apiTokState(t).key;
+          if (apiTokFilter === "active") return k === "active" || k === "soon";
+          if (apiTokFilter === "off") return k === "off" || k === "expired";
+          return true;
+        });
+        if (!shown.length) {
+          box.innerHTML = '<div class="v2-empty">' + (tokens.length ? "Bu ro'yxatda token yo'q" : "Hali token yo'q") + '</div>';
+          return;
+        }
+        box.innerHTML = shown.map(function (t) {
+          var st = apiTokState(t);
+          var today = apiPerTokenToday[String(t.id)];
+          var todayText = apiStatsMissing ? "oxirgi: " + apiDate(t.last_used_at) : today ? formatNum(today.requests) + " bugun" + (today.errors ? ' · <span class="bad">' + today.errors + " xato</span>" : "") + (today.avg_ms ? " · " + fmtMs(today.avg_ms) : "") : "bugun 0";
+          return '<button type="button" class="v2-tok" data-api-tok="' + t.id + '">' +
+            '<span class="v2-tok-icon ' + st.tone + '"><i class="bi bi-key' + (st.tone === "ok" || st.tone === "warn" ? "-fill" : "") + '"></i></span>' +
+            '<span class="v2-tok-body"><span class="v2-tok-title">' + esc(t.title || "—") + '<span class="v2-pill ' + st.tone + '">' + esc(st.label) + '</span></span>' +
+            '<span class="v2-tok-meta">' + todayText + " · jami " + formatNum(t.usage_count || 0) + "</span>" +
+            '<span class="v2-tok-meta dim">' + esc(t.token_prefix) + " · " + apiDate(t.expires_at) + " gacha" + (t.owner_user_id ? ' · <i class="bi bi-person"></i> ' + esc(String(t.owner_user_id)) : "") + "</span></span>" +
+            '<i class="bi bi-chevron-right v2-row-chev"></i></button>';
+        }).join("");
+        box.querySelectorAll("[data-api-tok]").forEach(function (el) {
+          el.addEventListener("click", function () { openApiTokModal(el.getAttribute("data-api-tok")); });
+        });
+      }
+
+      // ---- Token tafsilotlari oynasi
+      var apiTokModalId = null;
+
+      function fillApiTokModal(t, withStats) {
+        var st = apiTokState(t);
+        document.getElementById("apiTokModalTitle").textContent = t.title || "API token";
+        document.getElementById("apiTokModalPrefix").textContent = t.token_prefix + " · yaratilgan " + apiDate(t.created_at);
+        var pill = document.getElementById("apiTokModalState");
+        pill.className = "v2-pill " + st.tone;
+        pill.textContent = st.label;
+        document.getElementById("apiTokActive").checked = !t.is_revoked;
+        document.getElementById("apiTokExpiry").textContent = apiDate(t.expires_at);
+        var left = Math.ceil((new Date(t.expires_at).getTime() - Date.now()) / 86400000);
+        document.getElementById("apiTokLeft").textContent = left > 0 ? "(" + left + " kun qoldi)" : "(tugagan)";
+        document.getElementById("apiTokUntil").min = apiIsoDay(new Date(Date.now() + 86400000));
+        document.getElementById("apiTokUntil").value = "";
+        if (withStats) loadApiTokStats(t.id);
+      }
+
+      function openApiTokModal(id) {
+        var t = apiTokensById[String(id)];
+        if (!t) return;
+        hapticLight();
+        apiTokModalId = String(id);
+        document.getElementById("apiTokStats").innerHTML = '<div class="skeleton skeleton-line w80" style="height:40px"></div>';
+        document.getElementById("apiTokChart").innerHTML = "";
+        document.getElementById("apiTokRecent").innerHTML = "";
+        fillApiTokModal(t, true);
+        document.getElementById("apiTokModal").classList.add("open");
+      }
+      window.openApiTokModal = openApiTokModal;
+
+      function closeApiTokModal() {
+        document.getElementById("apiTokModal").classList.remove("open");
+        apiTokModalId = null;
+      }
+      window.closeApiTokModal = closeApiTokModal;
+      document.getElementById("apiTokModal").addEventListener("click", function (e) {
+        if (e.target === e.currentTarget) { hapticLight(); closeApiTokModal(); }
+      });
+
+      function statTile(label, value, tone) {
+        return '<div class="v2-stat ' + (tone || "") + '"><b>' + value + '</b><span>' + esc(label) + '</span></div>';
+      }
+
+      var RECENT_STATUS = { 200: ["ok", "OK"], 404: ["muted", "Topilmadi"], 429: ["warn", "Limit"], 400: ["err", "Noto'g'ri"], 502: ["err", "Manba xatosi"] };
+      var RECENT_SOURCE = { "HIT-MEM": "RAM", "HIT-EDGE": "Edge kesh", MISS: "Manba", STALE: "Eski kesh", LIMIT: "—" };
+
+      function loadApiTokStats(id) {
+        api("api_token_stats", { id: id, days: 14 }).then(function (r) {
+          if (String(id) !== apiTokModalId) return;
+          var statsBox = document.getElementById("apiTokStats");
+          var d = (r && r.data) || {};
+          if (!r.ok) { statsBox.innerHTML = '<div class="v2-empty">Statistikani yuklab bo\'lmadi</div>'; return; }
+          if (d.migrationMissing) {
+            statsBox.innerHTML = '<div class="v2-notice"><i class="bi bi-database-exclamation"></i><span>030_api_token_stats.sql ishga tushirilmagan — batafsil statistika yo\'q.</span></div>';
+            return;
+          }
+          var p = d.period || {};
+          var t = d.today || {};
+          statsBox.innerHTML =
+            '<div class="v2-tok-stats">' +
+            statTile("so'rov · bugun " + formatNum(t.requests || 0), formatNum(p.requests || 0)) +
+            statTile("o'rtacha javob", fmtMs(p.avg_ms)) +
+            statTile("eng uzun javob", fmtMs(p.max_ms)) +
+            '</div><div class="v2-tok-stats four">' +
+            statTile("OK", formatNum(p.ok || 0), "ok") +
+            statTile("topilmadi", formatNum(p.not_found || 0)) +
+            statTile("limit 429", formatNum(p.rate_limited || 0), p.rate_limited ? "warn" : "") +
+            statTile("xato 5xx", formatNum(p.errors || 0), p.errors ? "err" : "") +
+            '</div>';
+          renderBars("apiTokChart", d.series || [], { dates: true });
+          var recent = d.recent || [];
+          document.getElementById("apiTokRecent").innerHTML = recent.length ? recent.map(function (q) {
+            var stx = RECENT_STATUS[q.s] || ["err", String(q.s)];
+            var when = new Date(q.t);
+            var p2 = function (n) { return String(n).padStart(2, "0"); };
+            var sameDay = when.toDateString() === new Date().toDateString();
+            return '<div class="v2-recent-row"><span class="v2-recent-time">' + (sameDay ? "" : p2(when.getDate()) + "." + p2(when.getMonth() + 1) + " ") + p2(when.getHours()) + ":" + p2(when.getMinutes()) + ":" + p2(when.getSeconds()) + '</span>' +
+              '<span class="v2-recent-q">' + esc(String(q.id || "")) + " (" + esc(String(q.zone || "")) + ')</span>' +
+              '<span class="v2-pill ' + stx[0] + '">' + esc(stx[1]) + '</span>' +
+              '<span class="v2-recent-ms">' + fmtMs(q.ms) + '<small>' + esc(RECENT_SOURCE[q.c] || q.c || "") + '</small></span></div>';
+          }).join("") : '<div class="v2-empty">Hali so\'rov yo\'q</div>';
+        });
+      }
+
+      function setApiTokActive(active) {
+        if (!apiTokModalId) return;
+        var id = apiTokModalId;
+        var toggle = document.getElementById("apiTokActive");
+        if (!active && !confirm("Tokenni nofaol qilasizmi? Uni ishlatayotgan tizim 1 daqiqada to'xtaydi.")) { toggle.checked = true; return; }
+        hapticLight();
+        toggle.disabled = true;
+        api("api_token_set_active", { id: id, active: active }).then(function (r) {
+          toggle.disabled = false;
+          if (!r.ok) { toggle.checked = !active; showToast("❌ " + (r.message || "Xatolik"), "error"); return; }
+          showToast(active ? "✅ Token faollashtirildi" : "⏸ Token nofaol qilindi", "success");
+          loadApiTokens();
+        }).catch(function () { toggle.disabled = false; toggle.checked = !active; showToast("❌ Tarmoq xatosi", "error"); });
+      }
+      window.setApiTokActive = setApiTokActive;
+
+      function applyApiTokExpiry(payload, okText) {
+        hapticLight();
+        api("api_token_set_expiry", payload).then(function (r) {
+          if (!r.ok) { showToast("❌ " + (r.message || r.error || "Xatolik"), "error"); return; }
+          showToast("✅ " + okText + ": " + apiDate(r.data.expires_at) + " gacha", "success");
+          loadApiTokens();
+        }).catch(function () { showToast("❌ Tarmoq xatosi", "error"); });
+      }
+
+      function shiftApiTok(days) {
+        if (!apiTokModalId) return;
+        applyApiTokExpiry({ id: apiTokModalId, shift_days: days }, Math.abs(days) + " kunga qisqartirildi");
+      }
+      window.shiftApiTok = shiftApiTok;
+
+      function setApiTokUntil() {
+        if (!apiTokModalId) return;
+        var until = document.getElementById("apiTokUntil").value;
+        if (!until) { showToast("Sanani tanlang", "error"); return; }
+        applyApiTokExpiry({ id: apiTokModalId, until: until }, "Muddat o'zgartirildi");
+      }
+      window.setApiTokUntil = setApiTokUntil;
+
+      function extendApiTokFromDetail() {
+        var t = apiTokModalId && apiTokensById[apiTokModalId];
+        if (!t) return;
+        if (t.is_revoked) { showToast("Avval tokenni faollashtiring", "error"); return; }
+        openApiExtend(t);
+      }
+      window.extendApiTokFromDetail = extendApiTokFromDetail;
       window.loadApiTokens = loadApiTokens;
 
       // ---- Kalit muddatini uzaytirish

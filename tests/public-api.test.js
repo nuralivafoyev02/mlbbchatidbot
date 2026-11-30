@@ -221,3 +221,59 @@ test("auth errors point to the Telegram contact", async () => {
   const res = await api.handlePublicApi(req("/v1/check?id=1&zone=1", {}), ENV);
   assert.match((await res.json()).message, /@vafoyev_n/);
 });
+
+test("per-token stats: counts, latency and recent requests go to api_token_stats_add", async () => {
+  const api = await load();
+  const calls = setup({
+    lookup: (u) => (u.includes("id=404") ? Response.json({ success: false }) : Response.json({ success: true, name: "Wader", country: "Uzbekistan" })),
+  });
+  const stats = [];
+  const base = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).startsWith("https://db.test/rest/v1/rpc/api_token_stats_add")) {
+      stats.push(JSON.parse(init.body));
+      return new Response(null, { status: 204 });
+    }
+    return base(url, init);
+  };
+
+  const waits = [];
+  const ctx = { waitUntil: (p) => waits.push(p) };
+  await api.handlePublicApi(req("/v1/check?id=1&zone=1"), ENV, ctx);
+  await api.handlePublicApi(req("/v1/check?id=1&zone=1"), ENV, ctx);
+  await api.handlePublicApi(req("/v1/check?id=404&zone=1"), ENV, ctx);
+  await Promise.all(waits);
+  await api.flushUsage(ENV);
+
+  assert.ok(stats.length >= 1 && stats.length <= 2);
+  const sum = (k) => stats.reduce((n, r) => n + r[k], 0);
+  assert.ok(stats.every((r) => r.p_id === 7 && /^\d{4}-\d{2}-\d{2}$/.test(r.p_day)));
+  assert.equal(sum("p_requests"), 3);
+  assert.equal(sum("p_ok"), 2);
+  assert.equal(sum("p_not_found"), 1);
+  assert.equal(sum("p_errors"), 0);
+  assert.equal(sum("p_hits"), 3);
+  assert.equal(sum("p_latency_count"), 3);
+  const recent = stats.flatMap((r) => r.p_recent);
+  assert.deepEqual(recent.map((r) => r.s), [200, 200, 404]);
+  assert.equal(recent[1].c, "HIT-MEM");
+  assert.equal(calls.hits.length, 0, "old api_token_hit is not called when stats succeed");
+});
+
+test("without the 030 migration usage still falls back to api_token_hit", async () => {
+  const api = await load();
+  const calls = setup();
+  const base = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).startsWith("https://db.test/rest/v1/rpc/api_token_stats_add")) {
+      return new Response('{"code":"PGRST202"}', { status: 404 });
+    }
+    return base(url, init);
+  };
+
+  const waits = [];
+  await api.handlePublicApi(req("/v1/check?id=1&zone=1"), ENV, { waitUntil: (p) => waits.push(p) });
+  await Promise.all(waits);
+  await api.flushUsage(ENV);
+  assert.equal(calls.hits.reduce((sum, h) => sum + h.p_hits, 0), 1);
+});
