@@ -1,5 +1,6 @@
 {
   "start_welcome": "Hello, <b>{name}</b>! 👋\n\nSend your MLBB Account ID and Server/Zone ID and I'll determine the server for you.\n\nFrequently used functions are on the keyboard below.",
+  "start_terms": "📃 <b>BOT TERMS OF USE</b>\n\n<blockquote expandable>1. Each user uses the bot at their own personal responsibility.\n\n2. The bot owner is not responsible for any problems, restrictions or other negative consequences that may occur with the user's Mobile Legends account during a check through the bot.\n\n3. By using the bot, the user accepts all risks.\n\n4. Be careful when entering account details, IDs and server numbers. Do not share your private data with strangers.\n\n5. Using the bot for illegal purposes is prohibited.\n\n6. The bot does not store player data and does not share it with third parties.\n\n7. Using the bot means agreeing to the terms above.\n\nBy using the bot, you are deemed to have accepted the rules above.⚠️ <b>ATTENTION!</b> The bot is not officially affiliated with Mobile Legends. The bot operates as an independent service.\n\nThese terms of use were prepared by the bot administration.</blockquote>",
   "check_prompt": "🔎 <b>Server check</b>\n\nPlease send your MLBB <b>Account ID</b> and <b>Server/Zone ID</b>.\n\n<b>Example:</b>\n1289050 (10050)\n/check 1289050 (10050)\n\n📌 If only the Account ID is sent, the server cannot be determined accurately.",
   "result_title": "🔍 <b>Server Check Result</b>",
   "result_account_id": "🆔 <b>Account ID:</b> <code>{accountId}</code>",
@@ -356,7 +357,7 @@
   "shop_lp_not_available": "❌ This package is no longer on sale. Refresh the list.",
   "shop_lp_failed": "⚠️ Couldn't complete the purchase. Try again a bit later — you can check your balance and limits in <b>👤 Profile</b>.",
   "shop_lp_wallet_off": "⚠️ The balance system is temporarily unavailable. Contact the admin to buy a limit.",
-  "limit_buy_btn": "📦 Buy limits",
+  "limit_buy_btn": "Buy limits+",
   "shop_lp_back_btn": "⬅️ Back to packages",
   "ml_link_btn": "🔗 Link to Mobile Legends",
   "ml_linked_badge": "— 🎮 linked {nickname}",

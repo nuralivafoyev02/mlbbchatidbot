@@ -862,11 +862,67 @@ test("shop: limit buttons from the 'limit reached' message don't trap the user i
     const posts = telegramCalls
       .filter((c) => c.method === "sendMessage" && String(c.payload.chat_id) === String(userId))
       .map((c) => c.payload.text);
-    assert.equal(posts.length, 2);
-    assert.match(posts[1], /Limit paketlari/);
+    // Bazada yozuvi yo'q user — yangi: salomlashuvdan keyin foydalanish shartlari.
+    assert.equal(posts.length, 3);
+    assert.match(posts[1], /BOTDAN FOYDALANISH SHARTLARI/);
+    assert.match(posts[2], /Limit paketlari/);
+
+    // Shartlar faqat bir marta yuboriladi.
+    telegramCalls.length = 0;
+    await text(9704, "/start");
+    assert.ok(!telegramCalls.some((c) => /FOYDALANISH SHARTLARI/.test(c.payload.text || "")));
   } finally {
     global.fetch = originalFetch;
     delete global.__bot;
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    delete global.__MLBB_BOT_STATS__;
+    delete require.cache[require.resolve("../api/bot.js")];
+  }
+});
+
+test("start: existing bot users don't get the terms of use, recently created ones do", async () => {
+  const originalFetch = global.fetch;
+  const fake = createFakeBotSettings();
+  const telegramCalls = [];
+  const firstSeen = { 7700801: "2025-01-01T00:00:00.000Z", 7700802: new Date().toISOString() };
+
+  global.fetch = async (url, options = {}) => {
+    const href = String(url);
+    if (href.startsWith("https://api.telegram.org/")) {
+      telegramCalls.push({ method: href.split("/").pop(), payload: JSON.parse(options.body || "{}") });
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+    }
+    if (href.startsWith("https://testproject.supabase.co/rest/v1")) {
+      const path = href.slice("https://testproject.supabase.co/rest/v1".length);
+      const seen = path.match(/^\/bot_users\?user_id=eq\.(\d+)&select=first_seen_at/);
+      const data = seen
+        ? [{ first_seen_at: firstSeen[seen[1]] }]
+        : path.startsWith("/rpc/") ? null : fake.handle(path, options);
+      return new Response(data === null ? "" : JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+  };
+
+  const termsTo = (userId) => telegramCalls.filter(
+    (c) => c.method === "sendMessage" && String(c.payload.chat_id) === String(userId) && /FOYDALANISH SHARTLARI/.test(c.payload.text || "")
+  );
+
+  try {
+    const bot = loadBotWithSupabase();
+    for (const [index, userId] of [7700801, 7700802].entries()) {
+      await bot({
+        method: "POST",
+        headers: { "x-telegram-bot-api-secret-token": "test-secret" },
+        query: {},
+        body: { update_id: 9801 + index, message: { message_id: 1, chat: { id: userId, type: "private" }, from: { id: userId, first_name: "Ali" }, text: "/start" } },
+      }, createRes());
+    }
+    assert.equal(termsTo(7700801).length, 0, "eski user — shartlar yuborilmaydi");
+    assert.equal(termsTo(7700802).length, 1, "hozirgina yaratilgan user — shartlar yuboriladi");
+    assert.match(termsTo(7700802)[0].payload.text, /<blockquote expandable>/);
+  } finally {
+    global.fetch = originalFetch;
     delete process.env.SUPABASE_URL;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     delete global.__MLBB_BOT_STATS__;

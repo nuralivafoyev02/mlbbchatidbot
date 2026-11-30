@@ -2975,6 +2975,11 @@
             pendingOpen = "";
             openTopup(pendingNeed || undefined);
           }
+          // Botdagi "Limit xarid qilish+" tugmasi — Do'kon → Limitlar.
+          if (pendingOpen === "limits") {
+            pendingOpen = "";
+            openShopLimits();
+          }
         });
       }
 

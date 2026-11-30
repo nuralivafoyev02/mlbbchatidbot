@@ -121,6 +121,8 @@ const DEVICE_LOGOUT_MINIAPP_URL = `${ACCOUNT_MINIAPP_URL}${ACCOUNT_MINIAPP_URL.i
 const CHANGE_EMAIL_MINIAPP_URL = `${ACCOUNT_MINIAPP_URL}${ACCOUNT_MINIAPP_URL.includes("?") ? "&" : "?"}view=change_email`;
 // "Balansni to'ldirish" — kabinet ochilishi bilan to'ldirish oynasi chiqadi.
 const CABINET_TOPUP_URL = `${CABINET_MINIAPP_URL}&open=topup`;
+// Limit tugaganda: kabinet Do'kon → Limitlar bo'limida ochiladi.
+const CABINET_LIMITS_URL = `${CABINET_MINIAPP_URL}&open=limits`;
 const BOT_LOGO_URL =
   cleanEnv(process.env.BOT_LOGO_URL) ||
   `https://${cleanEnv(process.env.VERCEL_PROJECT_PRODUCTION_URL || "mlbbchatidbot.vercel.app")}/logo.jpg`;
@@ -967,6 +969,7 @@ async function handleMessage(message, updateMeta = {}) {
     void prewarmUserAccess(user).catch(() => {});
 
     await sendMessage(chatId, getStartText(user), mainKeyboard(user));
+    if (Number(chatId) > 0) await maybeSendStartTerms(chatId, user);
 
     // Guruhdagi "Limit sotib olish" tugmasi: t.me/<bot>?start=limits.
     if (Number(chatId) > 0 && /^\/start(?:@\w+)?\s+limits\b/i.test(String(text || "").trim())) {
@@ -1513,6 +1516,7 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
         await telegram("answerCallbackQuery", { callback_query_id: callbackQuery.id, text: "✅ A'zolik tasdiqlandi!" });
         await sendMessage(chatId, "✅ Guruhga a'zo bo'lganingiz tasdiqlandi. Botdan bemalol foydalanishingiz mumkin!", mainKeyboard(user));
         await sendMessage(chatId, getStartText(user), mainKeyboard(user));
+        await maybeSendStartTerms(chatId, user);
         if (MAIN_GROUP_ID) {
           const userLink = user.username ? `@${user.username}` : `<a href="tg://user?id=${user.id}">${escapeHtml(user.first_name) || 'Foydalanuvchi'}</a>`;
           await sendMessage(MAIN_GROUP_ID, `#yangi_obunachi\n\n🆕 <b>Yangi a'zo:</b> ${userLink}\nUshbu foydalanuvchi majburiy guruhga a'zo bo'ldi va botdan foydalanish huquqiga ega bo'ldi.`);
@@ -3843,7 +3847,12 @@ async function handleFullInfoRequest(chatId, input, user = {}, options = {}) {
 
   // Paket qoldig'ini alohida xabar qilib yuboramiz — keyboard bilan
   if (typeof remainingAfter === "number") {
-    await safeSendMessage(chatId, t("full_info_quota_remaining", lang, { remaining: remainingAfter }), mainKeyboard(user));
+    // Oxirgi limit ishlatildi — "0 ta qoldi" o'rniga darhol xarid qilish tugmasi bilan.
+    if (remainingAfter <= 0) {
+      await safeSendMessage(chatId, getFullInfoLimitReachedText(lang, { supportUsername: SUPPORT_USERNAME }), limitReachedKeyboard(lang, chatId) || mainKeyboard(user));
+    } else {
+      await safeSendMessage(chatId, t("full_info_quota_remaining", lang, { remaining: remainingAfter }), mainKeyboard(user));
+    }
   }
 
   // Main group'ga faqat MUVAFFAQIYATLI tekshiruv haqida xabar boradi;
@@ -4204,7 +4213,12 @@ async function handleResetPwRequest(chatId, input, user = {}, options = {}) {
   await safeDeleteBindWaitMessage(chatId, waitMessage);
 
   if (typeof remainingAfter === "number") {
-    await safeSendMessage(chatId, t("reset_pw_quota_remaining", lang, { remaining: remainingAfter }), mainKeyboard(user));
+    // Oxirgi limit ishlatildi — "0 ta qoldi" o'rniga darhol xarid qilish tugmasi bilan.
+    if (remainingAfter <= 0) {
+      await safeSendMessage(chatId, getResetPwLimitReachedText(lang, { supportUsername: SUPPORT_USERNAME }), limitReachedKeyboard(lang, chatId) || mainKeyboard(user));
+    } else {
+      await safeSendMessage(chatId, t("reset_pw_quota_remaining", lang, { remaining: remainingAfter }), mainKeyboard(user));
+    }
   }
 
   // Main group'ga faqat MUVAFFAQIYATLI so'rov haqida xabar boradi.
@@ -4225,7 +4239,7 @@ function limitReachedKeyboard(lang, chatId) {
   if (Number(chatId) > 0) {
     return {
       inline_keyboard: [
-        [{ text: t("limit_buy_btn", lang), callback_data: "shop_lp_list", style: "success" }],
+        [{ text: t("limit_buy_btn", lang), web_app: { url: CABINET_LIMITS_URL }, style: "success" }],
         [shopTopupButton(lang, chatId)],
       ],
     };
@@ -6269,6 +6283,40 @@ function getReplyMessagePreview(message = {}) {
   if (message.poll) return "So‘rovnoma";
 
   return "Reply qilingan xabar";
+}
+
+// Foydalanish shartlari — faqat botga birinchi marta kirgan userga (start
+// xabaridan keyin). "Yangi": bot_users'da yozuv yo'q yoki first_seen_at
+// yaqinda (track_bot_user yozuvi /start'dan oldin tushib qolishi mumkin).
+// Majburiy guruh bilan userga shartlar a'zolik tasdiqlangach boradi — shuning
+// uchun oyna kengroq. Bazani tekshirib bo'lmasa — yubormaymiz (joriy userlarga
+// chiqmasin).
+const START_TERMS_WINDOW_MS = 30 * 60 * 1000;
+const startTermsSent = new Set();
+
+async function isFirstTimeBotUser(userId) {
+  if (!isSupabaseConfigured() || isSupabaseAuthTemporarilyDisabled()) return false;
+  try {
+    const rows = await supabaseRequest(
+      `/bot_users?user_id=eq.${toPgBigint(userId)}&select=first_seen_at&limit=1`
+    );
+    if (!Array.isArray(rows)) return false;
+    if (!rows.length) return true;
+    const firstSeen = Date.parse(rows[0]?.first_seen_at || "");
+    return Number.isFinite(firstSeen) && Date.now() - firstSeen < START_TERMS_WINDOW_MS;
+  } catch (error) {
+    console.error("[START_TERMS_USER_CHECK_ERROR]", error.message);
+    return false;
+  }
+}
+
+async function maybeSendStartTerms(chatId, user) {
+  const key = String(user?.id || "");
+  if (!key || startTermsSent.has(key)) return;
+  if (!(await isFirstTimeBotUser(user.id))) return;
+  if (startTermsSent.has(key)) return;
+  startTermsSent.add(key);
+  await safeSendMessage(chatId, t("start_terms", getUserLang(user.id)), null);
 }
 
 function getStartText(user) {

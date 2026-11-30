@@ -198,6 +198,29 @@
       .cel-ring::before, .cel-ring::after, .cel-confetti { display: none; }
       .cel-ring .tick { animation: none; stroke-dashoffset: 0; }
     }
+
+    /* Til tanlash: hero o'ng tomonidagi bo'sh joyda joriy til bayrog'i. */
+    .hero { position: relative; z-index: 5; }
+    .hero > div:nth-child(2) { flex: 1; min-width: 0; }
+    .lang { position: relative; flex-shrink: 0; align-self: flex-start; }
+    .lang-btn {
+      height: 36px; min-width: 50px; padding: 0 9px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      background: var(--surface); border: 1px solid var(--border); font-size: 19px; line-height: 1;
+    }
+    .lang-btn .bi { font-size: 10px; color: var(--text2); transition: transform .2s; }
+    .lang.open .lang-btn .bi { transform: rotate(180deg); }
+    .lang-menu {
+      position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; min-width: 158px; padding: 5px; border-radius: 14px;
+      background: rgba(16, 21, 38, 0.98); border: 1px solid var(--border); box-shadow: 0 14px 34px rgba(0, 0, 0, .45);
+      opacity: 0; transform: translateY(-4px) scale(.98); transform-origin: top right; pointer-events: none; transition: opacity .16s, transform .16s;
+    }
+    .lang.open .lang-menu { opacity: 1; transform: none; pointer-events: auto; }
+    .lang-menu button {
+      width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; font-size: 14px; font-weight: 600; text-align: left;
+    }
+    .lang-menu button .fl { font-size: 18px; line-height: 1; }
+    .lang-menu button .bi { margin-left: auto; color: var(--green); }
+    .lang-menu button.on { background: var(--surface2); }
   </style>
 </head>
 <body>
@@ -430,6 +453,54 @@
         return String(text).replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? vars[k] : m; });
       }
       function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+      // ---- til tanlash (hero'dagi bayroq). Tanlov shu qurilmada eslab qolinadi
+      // va server bergan tildan ustun turadi; joriy ko'rinish yangi tilda qayta chiziladi.
+      var LANGS = [
+        { code: "uz", flag: "🇺🇿", name: "O'zbekcha" },
+        { code: "ru", flag: "🇷🇺", name: "Русский" },
+        { code: "en", flag: "🇬🇧", name: "English" }
+      ];
+      var LANG_KEY = "mlbb_svc_lang";
+      var pickedLang = (function () {
+        try { var v = localStorage.getItem(LANG_KEY) || ""; return I18N[v] ? v : ""; } catch (e) { return ""; }
+      })();
+      if (pickedLang) state.lang = pickedLang;
+      var currentView = null;
+      function view(fn) { currentView = fn; return fn(); }
+      function langSwitch() {
+        var cur = LANGS.filter(function (l) { return l.code === state.lang; })[0] || LANGS[0];
+        return '<div class="lang" id="langBox"><button class="lang-btn" type="button" data-lang-toggle aria-haspopup="true" aria-label="Language">' +
+          '<span>' + cur.flag + '</span><i class="bi bi-chevron-down"></i></button><div class="lang-menu" role="menu">' +
+          LANGS.map(function (l) {
+            return '<button type="button" role="menuitem" data-lang="' + l.code + '"' + (l.code === state.lang ? ' class="on"' : "") + '><span class="fl">' + l.flag + "</span>" +
+              esc(l.name) + (l.code === state.lang ? '<i class="bi bi-check2"></i>' : "") + "</button>";
+          }).join("") + "</div></div>";
+      }
+      function setLang(code) {
+        if (!I18N[code]) return;
+        pickedLang = code;
+        try { localStorage.setItem(LANG_KEY, code); } catch (e) { /* noop */ }
+        if (code === state.lang) return;
+        state.lang = code;
+        document.documentElement.lang = code;
+        document.title = L("title");
+        // Kiritilgan (hali yuborilmagan) qiymatlar qayta chizishda yo'qolmasin.
+        var kept = {};
+        Array.prototype.forEach.call(app.querySelectorAll("input[id]"), function (el) { kept[el.id] = el.value; });
+        if (currentView) currentView();
+        Object.keys(kept).forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el && kept[id]) { el.value = kept[id]; el.dispatchEvent(new Event("input")); }
+        });
+      }
+      document.addEventListener("click", function (e) {
+        var box = document.getElementById("langBox");
+        var item = e.target.closest && e.target.closest("[data-lang]");
+        if (item) { if (box) box.classList.remove("open"); haptic("light"); setLang(item.getAttribute("data-lang")); return; }
+        if (e.target.closest && e.target.closest("[data-lang-toggle]")) { if (box) { haptic("light"); box.classList.toggle("open"); } return; }
+        if (box) box.classList.remove("open");
+      });
       function haptic(kind) {
         try {
           if (!tg || !tg.HapticFeedback) return;
@@ -513,7 +584,7 @@
       function header() {
         var low = state.balance !== null && !state.affordable;
         return '<div class="hero"><div class="hero-ic"><i class="bi bi-shield-lock-fill"></i></div><div>' +
-          "<h1>" + esc(L("title")) + "</h1><p>" + esc(L("subtitle")) + "</p></div></div>" +
+          "<h1>" + esc(L("title")) + "</h1><p>" + esc(L("subtitle")) + "</p></div>" + langSwitch() + "</div>" +
           '<div class="chips"><span class="chip"><i class="bi bi-tag"></i>' + esc(L("price")) + ": <b>" + esc(money(state.price)) + "</b></span>" +
           (state.balance !== null ? '<span class="chip ' + (low ? "low" : "ok") + '"><i class="bi bi-wallet2"></i>' + esc(L("balance")) + ": <b>" + esc(money(state.balance)) + "</b></span>" : "") +
           "</div>";
@@ -541,6 +612,7 @@
       }
 
       function render() {
+        currentView = render;
         var flow = state.flow;
         if (!flow) return renderCredentials();
         return renderCode(flow.stage === "code2" ? 2 : 1);
@@ -548,10 +620,10 @@
 
       function renderCredentials() {
         if (!state.affordable) {
-          return stateView("warn", "wallet2", L("low_title"), fill(L("low_text"), { price: money(state.price), balance: money(state.balance || 0), need: money(Math.max(0, Number(state.price) - Number(state.balance || 0))) }), [
+          return view(function () { stateView("warn", "wallet2", L("low_title"), fill(L("low_text"), { price: money(state.price), balance: money(state.balance || 0), need: money(Math.max(0, Number(state.price) - Number(state.balance || 0))) }), [
             { label: L("topup"), cls: "primary", icon: "plus-circle", onClick: openWallet },
             { label: L("back_bot"), cls: "ghost", onClick: openBot }
-          ]);
+          ]); });
         }
         app.innerHTML = header() + stepper(1) + notices() +
           '<div class="card fade-in"><h2><i class="bi bi-person-badge"></i>' + esc(L("s1_title")) + "</h2><p>" + esc(L("s1_text")) + "</p>" +
@@ -652,7 +724,7 @@
                 if (r.error === "insufficient_funds") { state.balance = r.balance; state.affordable = false; saveFlow(null); return render(); }
                 if (isFinal && ["result_unknown", "network", "service_unavailable", "timeout", "charge_refund_failed"].indexOf(r.error) >= 0) {
                   saveFlow(null);
-                  return stateView("warn", "question-circle", L("unknown_title"), L("unknown_text"), [{ label: L("back_bot"), cls: "primary", onClick: openBot }]);
+                  return view(function () { stateView("warn", "question-circle", L("unknown_title"), L("unknown_text"), [{ label: L("back_bot"), cls: "primary", onClick: openBot }]); });
                 }
                 if (r.error === "attempts_exceeded") saveFlow(null);
                 state.error = errText(r.error) + (Number.isInteger(r.remaining) ? " " + fill(L("remaining"), { n: r.remaining }) : "");
@@ -665,9 +737,9 @@
               }
               saveFlow(null);
               if (Number.isFinite(Number(r.balance))) state.balance = Number(r.balance);
-              stateView("ok", "patch-check-fill", L("ok_title"), fill(L("ok_text"), { cost: money(r.chargedAmount || state.price) }), [
+              view(function () { stateView("ok", "patch-check-fill", L("ok_title"), fill(L("ok_text"), { cost: money(r.chargedAmount || state.price) }), [
                 { label: L("back_bot"), cls: "primary", icon: "chat-dots", onClick: openBot }
-              ]);
+              ]); });
               celebrate(Number(r.chargedAmount) || state.price, state.balance, r.email || flow.email);
             });
           });
@@ -754,16 +826,16 @@
 
       function boot() {
         if (!tg || (!tg.initData && !launchToken)) {
-          return stateView("err", "phone", L("auth_title"), L("auth_text"), []);
+          return view(function () { stateView("err", "phone", L("auth_title"), L("auth_text"), []); });
         }
         api("dl_bootstrap").then(function (r) {
           if (!r.ok) {
             if (r.error === "unauthorized" || r.error === "launch_expired") {
-              return stateView("err", "shield-exclamation", L("auth_title"), L("auth_text"), []);
+              return view(function () { stateView("err", "shield-exclamation", L("auth_title"), L("auth_text"), []); });
             }
-            return stateView("err", "wifi-off", L("title"), L("load_error"), [{ label: L("retry"), cls: "primary", icon: "arrow-clockwise", onClick: boot }]);
+            return view(function () { stateView("err", "wifi-off", L("title"), L("load_error"), [{ label: L("retry"), cls: "primary", icon: "arrow-clockwise", onClick: boot }]); });
           }
-          if (I18N[r.lang]) state.lang = r.lang;
+          if (!pickedLang && I18N[r.lang]) state.lang = r.lang;
           document.documentElement.lang = state.lang;
           document.title = L("title");
           state.price = Number(r.price) || state.price;
@@ -771,10 +843,10 @@
           state.affordable = Boolean(r.affordable);
           state.botUsername = r.botUsername;
           if (!r.enabled) {
-            var back = fromCabinet ? { label: L("back_cabinet"), cls: "primary", icon: "arrow-left", onClick: openCabinet } : { label: L("back_bot"), cls: "primary", onClick: openBot };
+            var back = function () { return fromCabinet ? { label: L("back_cabinet"), cls: "primary", icon: "arrow-left", onClick: openCabinet } : { label: L("back_bot"), cls: "primary", onClick: openBot }; };
             return r.paused
-              ? stateView("warn", "pause-circle", L("paused_title"), L("paused_text"), [back])
-              : stateView("warn", "hourglass-split", L("off_title"), L("off_text"), [back]);
+              ? view(function () { stateView("warn", "pause-circle", L("paused_title"), L("paused_text"), [back()]); })
+              : view(function () { stateView("warn", "hourglass-split", L("off_title"), L("off_text"), [back()]); });
           }
           var resumed = loadFlow();
           if (resumed) {
