@@ -1,18 +1,18 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "MLBB Check API",
+    "title": "MLBB ID Checker API",
     "version": "1.0.0",
-    "summary": "Mobile Legends: Bang Bang akkaunti bo'yicha nickname, region va server turi.",
-    "description": "Akkaunt ID va server (zone) ID bo'yicha o'yinchi nickname'i, region (davlat) va server turini qaytaradi. Cloudflare edge'da ishlaydi, javoblar 30 daqiqa keshlanadi. Rate limit: token boshiga daqiqasiga 60 so'rov.\n\nToken olish: Telegram orqali @vafoyev_n.",
+    "summary": "Mobile Legends: Bang Bang account checker — nickname, region and server type (Original / Advanced) by Account ID and Zone ID.",
+    "description": "MLBB ID Checker API (Mobile Legends account checker / nickname lookup / region checker). Send an Account ID and Server (Zone) ID, get the player nickname, region (country) and server type (Original Server or Advanced Server). Used by MLBB top-up (donat) shops, Telegram bots and websites. Runs on the Cloudflare edge, results cached for 30 minutes, rate limit 60 requests/minute per token. Get a token on Telegram: @vafoyev_n.\n\nAkkaunt ID va server (zone) ID bo'yicha o'yinchi nickname'i, region (davlat) va server turini qaytaradi. Token olish: Telegram orqali @vafoyev_n.",
     "contact": {
       "name": "@vafoyev_n (Telegram)",
       "url": "https://t.me/vafoyev_n"
     }
   },
   "externalDocs": {
-    "description": "To'liq hujjat",
-    "url": "https://docs-mlbb.nurali.uz"
+    "description": "Documentation (EN / UZ)",
+    "url": "https://docs-mlbb.nurali.uz/en/"
   },
   "servers": [
     {

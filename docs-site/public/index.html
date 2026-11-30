@@ -3,14 +3,145 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MLBB Check API — hujjat</title>
-  <meta name="description" content="Mobile Legends: Bang Bang akkaunt ID va server bo'yicha nickname va regionni aniqlovchi API hujjati.">
+  <title>MLBB ID Checker API — Mobile Legends nickname, region va server tekshirish | Hujjat</title>
+  <meta name="description" content="MLBB ID Checker API: Mobile Legends akkaunt ID va zone (server) ID bo&#x27;yicha o&#x27;yinchi nickname&#x27;i, region (davlat) va Original/Advanced Server&#x27;ni aniqlaydi. Donat (top-up) servislar, Telegram botlar va saytlar uchun tezkor REST API.">
+  <meta name="keywords" content="MLBB ID checker API, Mobile Legends ID checker API, MLBB account checker API, MLBB nickname lookup API, Mobile Legends region checker, MLBB Original Server Advanced Server, MLBB donat server API, MLBB top-up API, Mobile Legends nickname check">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+  <link rel="canonical" href="https://docs-mlbb.nurali.uz/">
+  <link rel="alternate" hreflang="uz" href="https://docs-mlbb.nurali.uz/">
+  <link rel="alternate" hreflang="en" href="https://docs-mlbb.nurali.uz/en/">
+  <link rel="alternate" hreflang="x-default" href="https://docs-mlbb.nurali.uz/en/">
+  <link rel="alternate" type="application/json" title="OpenAPI 3.1" href="https://docs-mlbb.nurali.uz/openapi.json">
+  <link rel="alternate" type="text/plain" title="llms.txt" href="https://docs-mlbb.nurali.uz/llms.txt">
+  <link rel="sitemap" type="application/xml" href="https://docs-mlbb.nurali.uz/sitemap.xml">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="MLBB ID Checker API">
+  <meta property="og:title" content="MLBB ID Checker API — Mobile Legends nickname, region va server tekshirish | Hujjat">
+  <meta property="og:description" content="MLBB ID Checker API: Mobile Legends akkaunt ID va zone (server) ID bo&#x27;yicha o&#x27;yinchi nickname&#x27;i, region (davlat) va Original/Advanced Server&#x27;ni aniqlaydi. Donat (top-up) servislar, Telegram botlar va saytlar uchun tezkor REST API.">
+  <meta property="og:url" content="https://docs-mlbb.nurali.uz/">
+  <meta property="og:locale" content="uz_UZ">
+  <meta property="og:image" content="https://mlbb.nurali.uz/logo.jpg">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="MLBB ID Checker API — Mobile Legends nickname, region va server tekshirish | Hujjat">
+  <meta name="twitter:description" content="MLBB ID Checker API: Mobile Legends akkaunt ID va zone (server) ID bo&#x27;yicha o&#x27;yinchi nickname&#x27;i, region (davlat) va Original/Advanced Server&#x27;ni aniqlaydi. Donat (top-up) servislar, Telegram botlar va saytlar uchun tezkor REST API.">
+  <meta name="twitter:image" content="https://mlbb.nurali.uz/logo.jpg">
   <meta name="color-scheme" content="dark light">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%236366f1'/><path d='M18 4 9 18h6l-2 10 10-15h-6z' fill='white'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebAPI",
+   "@id": "https://docs-mlbb.nurali.uz/#api",
+   "name": "MLBB ID Checker API",
+   "alternateName": [
+    "MLBB Check API",
+    "Mobile Legends Account Checker API",
+    "MLBB Nickname Lookup API",
+    "Mobile Legends Region Checker API"
+   ],
+   "description": "MLBB ID Checker API: Mobile Legends akkaunt ID va zone (server) ID bo'yicha o'yinchi nickname'i, region (davlat) va Original/Advanced Server'ni aniqlaydi. Donat (top-up) servislar, Telegram botlar va saytlar uchun tezkor REST API.",
+   "url": "https://docs-mlbb.nurali.uz/",
+   "inLanguage": "uz",
+   "documentation": "https://docs-mlbb.nurali.uz/",
+   "termsOfService": "https://docs-mlbb.nurali.uz/",
+   "provider": {
+    "@type": "Organization",
+    "name": "@vafoyev_n",
+    "url": "https://t.me/vafoyev_n"
+   },
+   "potentialAction": {
+    "@type": "ConsumeAction",
+    "target": "https://mlbb.nurali.uz/v1/check?id={account_id}&zone={zone_id}"
+   },
+   "subjectOf": {
+    "@type": "DataDownload",
+    "encodingFormat": "application/vnd.oai.openapi+json",
+    "contentUrl": "https://docs-mlbb.nurali.uz/openapi.json"
+   }
+  },
+  {
+   "@type": "WebPage",
+   "@id": "https://docs-mlbb.nurali.uz/#page",
+   "url": "https://docs-mlbb.nurali.uz/",
+   "name": "MLBB ID Checker API — Mobile Legends nickname, region va server tekshirish | Hujjat",
+   "description": "MLBB ID Checker API: Mobile Legends akkaunt ID va zone (server) ID bo'yicha o'yinchi nickname'i, region (davlat) va Original/Advanced Server'ni aniqlaydi. Donat (top-up) servislar, Telegram botlar va saytlar uchun tezkor REST API.",
+   "inLanguage": "uz",
+   "about": {
+    "@id": "https://docs-mlbb.nurali.uz/#api"
+   }
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://docs-mlbb.nurali.uz/#faq",
+   "inLanguage": "uz",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "Mobile Legends (MLBB) akkaunt ID'sini tekshiradigan API bormi?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Ha. MLBB ID Checker API akkaunt ID va zone ID bo'yicha nickname, region va server turini qaytaradi: GET https://mlbb.nurali.uz/v1/check?id=1290132154&zone=15246, Authorization: Bearer token bilan."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Donat (top-up) servisi uchun ishlatsa bo'ladimi?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Ha. Donat servislar to'lovdan oldin o'yinchining nickname'i va regionini ko'rsatish uchun ishlatadi — olmos noto'g'ri akkauntga ketib qolmaydi."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Original Server va Advanced Server'ni aniqlaydimi?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Ha. server_type maydoni Original Server yoki Advanced Server bo'ladi."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Akkaunt davlatini (regionini) qaytaradimi?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Ha. region maydonida akkaunt davlati bo'ladi, masalan Uzbekistan. Ba'zan null bo'lishi mumkin."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Token qanday olinadi?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Telegram orqali @vafoyev_n ga loyiha nomi va kutilayotgan so'rovlar sonini yozing — token va limit shu yerda kelishiladi."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Limitlar qanday?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Token boshiga daqiqasiga 60 so'rov, bitta so'rovda bitta akkaunt. Javoblar Cloudflare edge'da 30 daqiqa keshlanadi. Ko'proq kerak bo'lsa — @vafoyev_n."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Bu Moonton'ning rasmiy API'simi?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yo'q. Bu mustaqil servis, Moonton bilan bog'liq emas."
+     }
+    }
+   ]
+  }
+ ]
+}
+  </script>
   <style>
     :root {
       --bg: #0a0e1a;
@@ -372,13 +503,22 @@
       .btn-primary { width: 100%; justify-content: center; margin-left: 0 }
       main { padding-top: 24px }
     }
+
+    /* FAQ */
+    details.faq { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); margin: 10px 0; }
+    details.faq summary { cursor: pointer; padding: 14px 16px; font-weight: 600; list-style: none; display: flex; gap: 10px; align-items: center }
+    details.faq summary::-webkit-details-marker { display: none }
+    details.faq summary::before { content: "+"; color: var(--accent3); font-weight: 800; width: 14px; flex-shrink: 0 }
+    details.faq[open] summary::before { content: "−" }
+    details.faq p { margin: 0; padding: 0 16px 14px 40px; color: var(--text2) }
   </style>
 </head>
 <body>
   <header class="topbar">
     <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menyu"><i class="bi bi-list"></i></button>
-    <a class="brand" href="#"><span class="logo"><i class="bi bi-lightning-charge-fill"></i></span> MLBB Check API <span class="badge">v1</span></a>
+    <a class="brand" href="#"><span class="logo"><i class="bi bi-lightning-charge-fill"></i></span> MLBB ID Checker API <span class="badge">v1</span></a>
     <div class="spacer"></div>
+    <a class="icon-btn" href="/en/" hreflang="en" lang="en" title="English documentation">EN</a>
     <button class="icon-btn" id="themeBtn" aria-label="Mavzuni almashtirish"><i class="bi bi-circle-half"></i></button>
     <a class="icon-btn tg-btn" href="https://t.me/vafoyev_n" target="_blank" rel="noopener"><i class="bi bi-telegram"></i> <span class="hide-sm">Token olish</span></a>
   </header>
@@ -404,13 +544,14 @@
       <div class="group">Boshqa</div>
       <a href="#openapi"><i class="bi bi-filetype-json"></i>OpenAPI (JSON)</a>
       <a href="#examples"><i class="bi bi-code-slash"></i>Kod namunalari</a>
+      <a href="#faq"><i class="bi bi-question-circle"></i>Savollar (FAQ)</a>
       <a href="#contact"><i class="bi bi-telegram"></i>Aloqa</a>
     </nav>
 
     <main>
       <div class="hero" id="intro">
-        <h1>Nickname va regionni bir so'rovda oling</h1>
-        <p>Mobile Legends: Bang Bang akkauntining <b>ID</b> va <b>server (zone) ID</b> si bo'yicha o'yinchi nickname'i, region (davlat) va server turini qaytaradigan tezkor API.</p>
+        <h1>MLBB ID Checker API — nickname va regionni bir so'rovda oling</h1>
+        <p>Mobile Legends: Bang Bang akkauntining <b>ID</b> va <b>server (zone) ID</b> si bo'yicha o'yinchi nickname'i, region (davlat) va server turini (<b>Original Server</b> yoki <b>Advanced Server</b>) qaytaradigan tezkor API. Donat (top-up) servislar, Telegram botlar va saytlar xariddan oldin o'yinchi ID'sini shu bilan tekshiradi.</p>
         <div class="pills">
           <span class="pill"><i class="bi bi-globe2"></i> Cloudflare edge</span>
           <span class="pill"><i class="bi bi-database-check"></i> Kesh: <b>30 daqiqa</b></span>
@@ -742,8 +883,19 @@ curl_close($ch);
         </div>
       </section>
 
+      <section id="faq">
+        <h2><span class="num">15</span>Ko'p so'raladigan savollar</h2>
+        <details class="faq"><summary>Mobile Legends (MLBB) akkaunt ID&#x27;sini tekshiradigan API bormi?</summary><p>Ha. MLBB ID Checker API akkaunt ID va zone ID bo&#x27;yicha nickname, region va server turini qaytaradi: GET <a href="https://mlbb.nurali.uz/v1/check?id=1290132154&amp">https://mlbb.nurali.uz/v1/check?id=1290132154&amp</a>;zone=15246, Authorization: Bearer token bilan.</p></details>
+        <details class="faq"><summary>Donat (top-up) servisi uchun ishlatsa bo&#x27;ladimi?</summary><p>Ha. Donat servislar to&#x27;lovdan oldin o&#x27;yinchining nickname&#x27;i va regionini ko&#x27;rsatish uchun ishlatadi — olmos noto&#x27;g&#x27;ri akkauntga ketib qolmaydi.</p></details>
+        <details class="faq"><summary>Original Server va Advanced Server&#x27;ni aniqlaydimi?</summary><p>Ha. server_type maydoni Original Server yoki Advanced Server bo&#x27;ladi.</p></details>
+        <details class="faq"><summary>Akkaunt davlatini (regionini) qaytaradimi?</summary><p>Ha. region maydonida akkaunt davlati bo&#x27;ladi, masalan Uzbekistan. Ba&#x27;zan null bo&#x27;lishi mumkin.</p></details>
+        <details class="faq"><summary>Token qanday olinadi?</summary><p>Telegram orqali @vafoyev_n ga loyiha nomi va kutilayotgan so&#x27;rovlar sonini yozing — token va limit shu yerda kelishiladi.</p></details>
+        <details class="faq"><summary>Limitlar qanday?</summary><p>Token boshiga daqiqasiga 60 so&#x27;rov, bitta so&#x27;rovda bitta akkaunt. Javoblar Cloudflare edge&#x27;da 30 daqiqa keshlanadi. Ko&#x27;proq kerak bo&#x27;lsa — @vafoyev_n.</p></details>
+        <details class="faq"><summary>Bu Moonton&#x27;ning rasmiy API&#x27;simi?</summary><p>Yo&#x27;q. Bu mustaqil servis, Moonton bilan bog&#x27;liq emas.</p></details>
+      </section>
+
       <section id="contact">
-        <h2><span class="num">15</span>Aloqa</h2>
+        <h2><span class="num">16</span>Aloqa</h2>
         <div class="contact">
           <div class="tg-ic"><i class="bi bi-telegram"></i></div>
           <div class="body">
@@ -755,7 +907,7 @@ curl_close($ch);
       </section>
 
       <footer>
-        MLBB Check API v1 · Base URL <code>https://mlbb.nurali.uz/v1</code> · Mobile Legends: Bang Bang — Moonton'ning savdo belgisi; bu API Moonton bilan bog'liq emas.
+        MLBB ID Checker API v1 · Base URL <code>https://mlbb.nurali.uz/v1</code> · Mobile Legends: Bang Bang — Moonton'ning savdo belgisi; bu API Moonton bilan bog'liq emas.<br><a href="/en/">English docs</a> · <a href="/llms.txt">llms.txt</a> · <a href="/openapi.json">openapi.json</a>
       </footer>
     </main>
   </div>

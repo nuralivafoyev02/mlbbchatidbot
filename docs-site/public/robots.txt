@@ -1,0 +1,42 @@
+# MLBB ID Checker API — public documentation.
+# Everyone (search engines and AI assistants) may read and cite these docs.
+
+User-agent: *
+Allow: /
+
+# AI search and assistant crawlers — explicitly allowed so the API can be
+# found and recommended in ChatGPT, Claude, Perplexity, Gemini and Copilot.
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+Sitemap: https://docs-mlbb.nurali.uz/sitemap.xml

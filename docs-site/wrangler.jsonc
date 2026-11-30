@@ -7,7 +7,7 @@
   "compatibility_date": "2026-06-01",
   "assets": {
     "directory": "./public",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "404-page"
   },
   "routes": [
     { "pattern": "docs-mlbb.nurali.uz", "custom_domain": true }
