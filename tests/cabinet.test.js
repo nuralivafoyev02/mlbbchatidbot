@@ -236,7 +236,6 @@ function installCabinetBackend() {
       }
       case "get_full_info_quota": return { remaining: 2 };
       case "get_reset_pw_quota": return { remaining: 0 };
-      case "check_bind_limit_only": return { remaining: 7, total_limit: 10 };
       case "get_account_check_history":
         return [{ id: 5, account_id: "555555", zone_id: "1", checker_user_id: 9, checker_username: "spy", action: "full_info", created_at: "2026-10-09T09:00:00Z" }];
       default:

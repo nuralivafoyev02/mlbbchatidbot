@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 
 // ------------------------------------------------------------------
-// Test setup: env for both lookup and admin modules
+// Test setup: env for the admin module
 // ------------------------------------------------------------------
 const SAVED_ENV = {};
 for (const k of Object.keys(process.env)) {
@@ -115,98 +115,6 @@ function mockFetch() {
     return new Response("[]", { status: 200, headers: jsonHeaders() });
   };
 }
-
-// ------------------------------------------------------------------
-// Public lookup endpoint tests
-// ------------------------------------------------------------------
-test("lookup: requires token and returns access-denied gating message", async () => {
-  setEnv();
-  mockFetch();
-  const handler = require("../api/lookup.js");
-
-  const res = makeResponse();
-  await handler(
-    { method: "GET", query: { account_id: "1290132154", zone_id: "15246" }, headers: {}, body: {} },
-    res
-  );
-
-  assert.equal(res.statusCode, 401);
-  const parsed = JSON.parse(res.body);
-  assert.equal(parsed.ok, false);
-  assert.ok(parsed.message.includes("@Ksava_org"), parsed.message);
-  assert.match(parsed.message, /murojaat qiling/);
-  restoreEnv();
-});
-
-test("lookup: returns MLBB result with a valid token", async () => {
-  setEnv();
-  mockFetch();
-  const handler = require("../api/lookup.js");
-
-  const res = makeResponse();
-  await handler(
-    {
-      method: "GET",
-      query: { account_id: "1290132154", zone_id: "15246", token: "mlbb_validtoken" },
-      headers: {},
-      body: {},
-    },
-    res
-  );
-
-  assert.equal(res.statusCode, 200);
-  const parsed = JSON.parse(res.body);
-  assert.equal(parsed.ok, true);
-  assert.equal(parsed.nickname, "Doué");
-  assert.equal(parsed.region, "Uzbekistan");
-  assert.equal(parsed.account_id, "1290132154");
-  restoreEnv();
-});
-
-test("lookup: validates required account_id and zone_id", async () => {
-  setEnv();
-  mockFetch();
-  const handler = require("../api/lookup.js");
-
-  const res = makeResponse();
-  await handler(
-    {
-      method: "GET",
-      query: { account_id: "1290132154", token: "mlbb_validtoken" },
-      headers: {},
-      body: {},
-    },
-    res
-  );
-
-  assert.equal(res.statusCode, 400);
-  const parsed = JSON.parse(res.body);
-  assert.equal(parsed.ok, false);
-  assert.ok(parsed.error.includes("account_id"));
-  restoreEnv();
-});
-
-test("lookup: accepts token via x-api-token header", async () => {
-  setEnv();
-  mockFetch();
-  const handler = require("../api/lookup.js");
-
-  const res = makeResponse();
-  await handler(
-    {
-      method: "GET",
-      query: { account_id: "1290132154", zone_id: "15246" },
-      headers: { "x-api-token": "mlbb_validtoken" },
-      body: {},
-    },
-    res
-  );
-
-  assert.equal(res.statusCode, 200);
-  const parsed = JSON.parse(res.body);
-  assert.equal(parsed.ok, true);
-  restoreEnv();
-});
 
 // ------------------------------------------------------------------
 // Admin panel tests

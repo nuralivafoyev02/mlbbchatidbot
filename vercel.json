@@ -4,9 +4,6 @@
     "api/bot.js": {
       "maxDuration": 10
     },
-    "api/lookup.js": {
-      "maxDuration": 15
-    },
     "api/admin.js": {
       "maxDuration": 15
     },
