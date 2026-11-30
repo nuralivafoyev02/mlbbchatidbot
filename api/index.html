@@ -2995,6 +2995,21 @@
     .rd-pill.expired, .rd-pill.exhausted { background: rgba(245, 158, 11, 0.16); color: #f59e0b }
     .rd-pill.inactive { background: rgba(239, 68, 68, 0.16); color: var(--red) }
 
+    .rd-summary {
+      margin: 4px 0 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(99, 102, 241, 0.35);
+      background: rgba(99, 102, 241, 0.1);
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--text2)
+    }
+
+    .rd-summary b {
+      color: var(--text)
+    }
+
     .rd-item-off {
       opacity: 0.55
     }
@@ -4515,7 +4530,7 @@
         </div>
       </div>
       <div class="modal-field">
-        <label id="rdAmountLabel">Miqdor (ta)</label>
+        <label id="rdAmountLabel">Har bir kishiga beriladi (ta)</label>
         <input type="text" id="rdAmount" inputmode="numeric" placeholder="Masalan: 5">
         <div class="hint" id="rdAmountHint"></div>
       </div>
@@ -4524,14 +4539,14 @@
         <input type="text" id="rdMaxBonus" inputmode="numeric" placeholder="Masalan: 20000">
       </div>
       <div class="modal-field">
-        <label>Kodlar soni (1–10)</label>
+        <label>Nechta alohida kod (1–10)</label>
         <input type="text" id="rdCount" inputmode="numeric" value="1">
-        <div class="hint">Har bir kod alohida va bir-biriga o'xshamaydi.</div>
+        <div class="hint">Har bir kod alohida va bir-biriga o'xshamaydi. Masalan, 10 kishiga alohida kod tarqatish uchun — 10.</div>
       </div>
       <div class="modal-field">
-        <label>Har bir kod necha kishi uchun</label>
+        <label>Bitta kodni necha kishi ishlata oladi</label>
         <input type="text" id="rdUses" inputmode="numeric" value="1">
-        <div class="hint" id="rdUsesHint"></div>
+        <div class="hint">1 — faqat bitta odam. Masalan, bitta kodni kanalga tashlab, birinchi 10 kishiga berish uchun — 10.</div>
       </div>
       <div class="modal-field">
         <label>Muddat (ixtiyoriy)</label>
@@ -4547,6 +4562,7 @@
         <label>Izoh (ixtiyoriy, faqat panelda)</label>
         <input type="text" id="rdNote" placeholder="Masalan: Telegram kanal giveaway" maxlength="200">
       </div>
+      <div class="rd-summary" id="rdSummary"></div>
       <div class="modal-actions">
         <button class="btn-cancel" onclick="closeRdForm()">Bekor qilish</button>
         <button class="btn-save" id="rdSaveBtn" onclick="saveRd()"><i class="bi bi-magic"></i> Yaratish</button>
@@ -8350,10 +8366,10 @@
          Do'kon → Redeem kodlar (botda /redeem KOD)
       ----------------------------------------------------------------------- */
       var RD_KINDS = {
-        full_info: { label: "To'liq ma'lumot", icon: "file-earmark-text", amountLabel: "Miqdor (ta)", hint: "Kodni kiritgan har bir kishining limitiga shuncha qo'shiladi.", ph: "Masalan: 5" },
-        reset_pw: { label: "Parol tiklash", icon: "key", amountLabel: "Miqdor (ta)", hint: "Kodni kiritgan har bir kishining limitiga shuncha qo'shiladi.", ph: "Masalan: 3" },
-        balance: { label: "Balans", icon: "wallet2", amountLabel: "Summa (so'm)", hint: "Kodni kiritgan har bir kishining balansiga shuncha so'm qo'shiladi.", ph: "Masalan: 5000" },
-        topup_bonus: { label: "Top-up bonus", icon: "percent", amountLabel: "Bonus foizi (1–100)", hint: "Keyingi muvaffaqiyatli to'ldirishga shuncha % qo'shiladi (masalan 50 000 → +10% = 5 000).", ph: "Masalan: 10" }
+        full_info: { label: "To'liq ma'lumot", icon: "file-earmark-text", amountLabel: "Har bir kishiga beriladi (ta)", hint: "Kodni kiritgan har bir kishining «To'liq ma'lumot» limitiga shuncha qo'shiladi.", ph: "Masalan: 5" },
+        reset_pw: { label: "Parol tiklash", icon: "key", amountLabel: "Har bir kishiga beriladi (ta)", hint: "Kodni kiritgan har bir kishining «Parolni tiklash» limitiga shuncha qo'shiladi.", ph: "Masalan: 3" },
+        balance: { label: "Balans", icon: "wallet2", amountLabel: "Har bir kishiga beriladi (so'm)", hint: "Kodni kiritgan har bir kishining balansiga shuncha so'm qo'shiladi.", ph: "Masalan: 5000" },
+        topup_bonus: { label: "Top-up bonus", icon: "percent", amountLabel: "Har bir kishiga bonus foizi (1–100)", hint: "Keyingi muvaffaqiyatli to'ldirishga shuncha % qo'shiladi (masalan 50 000 → +10% = 5 000).", ph: "Masalan: 10" }
       };
       var RD_STATUS = { active: "Faol", expired: "Muddati o'tgan", exhausted: "Tugagan", inactive: "O'chirilgan" };
       var rdItems = [];
@@ -8498,16 +8514,32 @@
         return Number(String(document.getElementById(id).value || "").replace(/\s+/g, ""));
       }
 
+      function rdGiftText(amount) {
+        if (!(amount > 0)) return "…";
+        if (rdKind === "balance") return "+" + formatSom(amount);
+        if (rdKind === "topup_bonus") {
+          var max = rdNum("rdMaxBonus");
+          return "keyingi to'ldirishga +" + amount + "% bonus" + (max > 0 ? " (ko'pi " + formatSom(max) + ")" : "");
+        }
+        return "+" + amount + " ta «" + RD_KINDS[rdKind].label + "»";
+      }
+
+      // "Yaratish" ustidagi xulosa — nima yaratilishini oddiy gap bilan.
       function updateRdHints() {
         var count = rdNum("rdCount") || 1;
         var uses = rdNum("rdUses") || 1;
         var amount = rdNum("rdAmount");
-        var hint = count + " ta kod × " + uses + " kishi = " + (count * uses) + " marta ishlatiladi.";
-        if (rdKind === "balance" && amount > 0) hint += " Jami ko'pi bilan " + formatSom(amount * count * uses) + " beriladi.";
-        document.getElementById("rdUsesHint").textContent = hint;
+        var people = count * uses;
+        var html = "<b>" + count + " ta kod</b> yaratiladi · har birini <b>" + uses + " kishi</b> ishlata oladi" +
+          "<br>Har bir kishiga: <b>" + esc(rdGiftText(amount)) + "</b>" +
+          "<br>Jami <b>" + people + " kishi</b> oladi";
+        if (rdKind === "balance" && amount > 0) html += " · ko'pi bilan <b>" + esc(formatSom(amount * people)) + "</b>";
+        var expiry = document.getElementById("rdExpiry").value;
+        html += "<br>" + (expiry ? "Muddat: <b>" + esc(rdDate(new Date(expiry).toISOString())) + "</b> gacha" : "Muddatsiz");
+        document.getElementById("rdSummary").innerHTML = html;
         document.getElementById("rdCustomField").style.display = count === 1 ? "block" : "none";
       }
-      ["rdCount", "rdUses", "rdAmount"].forEach(function (id) {
+      ["rdCount", "rdUses", "rdAmount", "rdMaxBonus", "rdExpiry"].forEach(function (id) {
         document.getElementById(id).addEventListener("input", updateRdHints);
       });
 
@@ -8561,8 +8593,8 @@
       window.saveRd = saveRd;
 
       function rdInfoHtml(item) {
-        return "<b>" + esc(rdWhatText(item)) + "</b><br>" +
-          "Har bir kod: <b>" + item.max_uses + "</b> kishi uchun · " +
+        return "Har bir kishiga: <b>" + esc(rdWhatText(item)) + "</b><br>" +
+          "Bitta kodni <b>" + item.max_uses + "</b> kishi ishlata oladi · " +
           (item.expires_at ? "<b>" + esc(rdDate(item.expires_at)) + "</b> gacha" : "muddatsiz") +
           (item.note ? "<br>📝 " + esc(item.note) : "");
       }
