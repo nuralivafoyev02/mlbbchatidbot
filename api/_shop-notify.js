@@ -209,6 +209,26 @@ function buildMainGroupAdminCreditText(user, amount) {
   ].join("\n");
 }
 
+// Asosiy guruhga — kim qaysi redeem kodini ishlatib nima olgani.
+// result — redeem_apply natijasi: { code, kind, amount, max_bonus? }.
+function buildMainGroupRedeemText(user, result, displayCode = result.code) {
+  const mention = user.username
+    ? `@${escapeHtml(user.username)}`
+    : `<a href="tg://user?id=${escapeHtml(user.id)}">${escapeHtml(user.first_name || "Foydalanuvchi")}</a>`;
+  const amount = Number(result.amount) || 0;
+  const gift =
+    result.kind === "balance"
+      ? `balansiga <b>+${escapeHtml(formatSom(amount))}</b>`
+      : result.kind === "topup_bonus"
+        ? `keyingi to'ldirishga <b>+${amount}%</b> bonus` +
+          (result.max_bonus ? ` (ko'pi bilan ${escapeHtml(formatSom(result.max_bonus))})` : "")
+        : `«${result.kind === "reset_pw" ? "Parolni tiklash" : "To'liq ma'lumot"}» limitiga <b>+${amount} ta</b>`;
+  return [
+    "#redeem",
+    `🎟 ${mention} <code>${escapeHtml(displayCode)}</code> kodini ishga tushirib, ${gift} oldi.`,
+  ].join("\n");
+}
+
 // Asosiy guruhga — kim "Email almashtirish" xizmatidan foydalangani. Email yozilmaydi.
 function buildMainGroupChangeEmailText(user, price) {
   const mention = user.username
@@ -419,6 +439,7 @@ module.exports = {
   buildMainGroupTopupText,
   buildTopupCreditedText,
   topupBonusOf,
+  buildMainGroupRedeemText,
   maskEmail,
   buildWalletSaleText,
   createShopNotifier,

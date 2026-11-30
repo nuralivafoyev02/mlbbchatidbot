@@ -163,7 +163,7 @@ const limitPrices = require("./_limit-prices.js");
 const redeemLib = require("./_redeem.js");
 const tgButtons = require("./_tg-buttons.js");
 const { withCabinetLaunchTokens } = require("./_cabinet-launch.js");
-const { buildWalletSaleText, buildMainGroupSaleText } = require("./_shop-notify.js");
+const { buildWalletSaleText, buildMainGroupSaleText, buildMainGroupRedeemText } = require("./_shop-notify.js");
 
 const PREMIUM_EMOJIS = Object.freeze(EMOJIS.premium || {});
 const PREMIUM_BIND_PROVIDER_EMOJIS = Object.freeze(EMOJIS.bindProviders || {});
@@ -3910,6 +3910,26 @@ async function handleRedeemCommand(chatId, user, input) {
     ? { inline_keyboard: [[shopTopupButton(lang, chatId)]] }
     : mainKeyboard(user);
   await sendMessage(chatId, buildRedeemSuccessText(result, lang), markup);
+  await notifyMainGroupRedeem(user, result);
+}
+
+// Asosiy guruhga (#redeem) — kim qaysi kodni ishlatib nima oldi, "Profilni
+// ochish" tugmasi bilan (maxfiylik sozlamasi rad etsa — tugmasiz).
+async function notifyMainGroupRedeem(user, result) {
+  if (!MAIN_GROUP_ID) {
+    return;
+  }
+
+  const text = buildMainGroupRedeemText(user, result, redeemLib.formatRedeemCode(result.code));
+  const profileButton = {
+    inline_keyboard: [[{ text: t("btn_open_profile", DEFAULT_LANG), url: `tg://user?id=${user.id}` }]],
+  };
+
+  if (await safeSendMessage(MAIN_GROUP_ID, text, profileButton)) {
+    return;
+  }
+
+  await safeSendMessage(MAIN_GROUP_ID, text, null);
 }
 
 async function handleLimitFullInfoCommand(chatId, user, input) {

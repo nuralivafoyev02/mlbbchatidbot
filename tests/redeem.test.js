@@ -236,7 +236,7 @@ function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json" } });
 }
 
-function setupBot(rpcResult) {
+function setupBot(rpcResult, { mainGroupId = "" } = {}) {
   const calls = { rpc: [], sent: [] };
   const originalFetch = global.fetch;
   global.fetch = async (url, options = {}) => {
@@ -262,7 +262,7 @@ function setupBot(rpcResult) {
   process.env.ADMIN_IDS = "1";
   process.env.SUPABASE_URL = "https://trybbxovootehqvaiydn.supabase.co";
   process.env.SUPABASE_SERVICE_KEY = `header.${KEY_PAYLOAD}.signature`;
-  process.env.MAIN_GROUP_ID = "";
+  process.env.MAIN_GROUP_ID = mainGroupId;
   delete global.__MLBB_BOT_STATS__;
   delete require.cache[BOT_PATH];
   const bot = require("../api/bot.js");
@@ -300,6 +300,41 @@ test("bot: /redeem with extra symbols sends the clean code and reports the gift"
   } finally {
     ctx.restore();
   }
+});
+
+test("bot: a successful redeem is posted to the main group with a profile button", async () => {
+  const ctx = setupBot({ ok: true, kind: "balance", amount: 5000, balance: 5000, code: "KE6FYFCEPU" }, { mainGroupId: "-1004434649076" });
+  try {
+    await ctx.say(4404, "/redeem ke6fy-fcepu");
+    const group = ctx.calls.sent.filter((m) => String(m.chat_id) === "-1004434649076");
+    assert.equal(group.length, 1);
+    assert.match(group[0].text, /#redeem/);
+    assert.match(group[0].text, /tg:\/\/user\?id=4404/);
+    assert.match(group[0].text, /KE6FY-FCEPU/);
+    assert.match(group[0].text, /balansiga <b>\+5 000/);
+    assert.deepEqual(group[0].reply_markup.inline_keyboard[0][0].url, "tg://user?id=4404");
+    assert.match(group[0].reply_markup.inline_keyboard[0][0].text, /Profilni ochish/);
+  } finally {
+    ctx.restore();
+  }
+
+  // Xato bo'lsa guruhga hech narsa ketmaydi.
+  const failed = setupBot({ ok: false, error: "already_used" }, { mainGroupId: "-1004434649076" });
+  try {
+    await failed.say(4405, "/redeem KE6FYFCEPU");
+    assert.equal(failed.calls.sent.filter((m) => String(m.chat_id) === "-1004434649076").length, 0);
+  } finally {
+    failed.restore();
+  }
+});
+
+test("main group redeem text names what was received for every kind", () => {
+  const { buildMainGroupRedeemText } = require("../api/_shop-notify.js");
+  const user = { id: 7, username: "ali_ml" };
+  assert.match(buildMainGroupRedeemText(user, { code: "X", kind: "full_info", amount: 5 }), /@ali_ml <code>X<\/code> kodini ishga tushirib, «To'liq ma'lumot» limitiga <b>\+5 ta<\/b> oldi/);
+  assert.match(buildMainGroupRedeemText(user, { code: "X", kind: "reset_pw", amount: 2 }), /«Parolni tiklash» limitiga <b>\+2 ta/);
+  assert.match(buildMainGroupRedeemText(user, { code: "X", kind: "topup_bonus", amount: 10, max_bonus: 20000 }), /\+10%<\/b> bonus \(ko'pi bilan 20 000/);
+  assert.match(buildMainGroupRedeemText({ id: 8, first_name: "<Vali>" }, { code: "X", kind: "balance", amount: 1 }), /&lt;Vali&gt;/);
 });
 
 test("bot: bare /redeem asks for the code and takes the next message as the code", async () => {
