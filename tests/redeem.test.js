@@ -25,8 +25,8 @@ test("redeem: generated codes use the unambiguous alphabet and a batch never rep
   for (let i = 0; i < 200; i += 1) {
     assert.match(redeem.generateRedeemCode(), /^[A-HJ-NP-Z2-9]{10}$/);
   }
-  const batch = redeem.generateRedeemBatch(10);
-  assert.equal(new Set(batch).size, 10);
+  const batch = redeem.generateRedeemBatch(20);
+  assert.equal(new Set(batch).size, 20);
   for (let i = 0; i < batch.length; i += 1) {
     for (let j = i + 1; j < batch.length; j += 1) {
       let diff = 0;
@@ -55,7 +55,8 @@ test("redeem: admin input is validated", () => {
   check({ kind: "full_info", amount: "-3" }, "amount_invalid");
   check({ kind: "topup_bonus", amount: "150" }, "percent_invalid");
   check({ kind: "topup_bonus", amount: "10", max_bonus: "abc" }, "max_bonus_invalid");
-  check({ kind: "full_info", amount: 1, count: 11 }, "count_invalid");
+  check({ kind: "full_info", amount: 1, count: 21 }, "count_invalid");
+  assert.equal(redeem.normalizeRedeemInput({ kind: "full_info", amount: 1, count: 20 }, now).value.count, 20);
   check({ kind: "full_info", amount: 1, max_uses: 0 }, "uses_invalid");
   check({ kind: "full_info", amount: 1, expires_at: "2026-11-01T00:00:00Z" }, "expiry_past");
   check({ kind: "full_info", amount: 1, expires_at: "ertaga" }, "expiry_invalid");

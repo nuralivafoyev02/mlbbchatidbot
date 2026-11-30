@@ -14,7 +14,7 @@ const REDEEM_KINDS = Object.freeze(["full_info", "reset_pw", "balance", "topup_b
 const REDEEM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const REDEEM_CODE_LENGTH = 10;
 const REDEEM_LIMITS = Object.freeze({
-  maxCodes: 10,
+  maxCodes: 20,
   maxUses: 100000,
   maxUnits: 100000,
   maxBalance: 100_000_000,
