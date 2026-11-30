@@ -7,7 +7,7 @@
 // yetib bormasa — zaxira sifatida ADMIN_IDS ga.
 // ---------------------------------------------------------------------------
 
-const { ADMIN_CONTACT_USERNAME } = require("./_contact.js");
+const { ADMIN_CONTACT_USERNAME, DEVELOPER_CONTACT_USERNAME } = require("./_contact.js");
 const { enrichPremiumEmojis } = require("./_premium-emoji.js");
 const DEFAULT_ADMIN_IDS = "7396686285,5081175125";
 // bot.js dagi MAIN_GROUP_ID bilan bir xil: env yo'q bo'lsa — shu guruh, bo'sh bo'lsa — o'chiq.
@@ -40,6 +40,8 @@ function resolveShopNotifyConfig(env = process.env) {
 
   return {
     notifyChatId: /^-?\d{1,20}$/.test(cleanEnv(env.SHOP_NOTIFY_CHAT_ID)) ? cleanEnv(env.SHOP_NOTIFY_CHAT_ID) : null,
+    developerChatId: /^-?\d{1,20}$/.test(cleanEnv(env.DEV_ALERT_CHAT_ID)) ? cleanEnv(env.DEV_ALERT_CHAT_ID) : null,
+    developerUsername: DEVELOPER_CONTACT_USERNAME,
     mainGroupId: /^-?\d{1,20}$/.test(mainGroupId) ? mainGroupId : null,
     supportUsername: /^[A-Za-z0-9_]{3,32}$/.test(support) ? support : null,
     adminIds: cleanEnv(env.ADMIN_IDS || DEFAULT_ADMIN_IDS)
@@ -304,21 +306,17 @@ function createShopNotifier({ botToken, requestFn, fetchFn = fetch, env = proces
     }
   }
 
-  async function resolveOwnerChatId() {
-    if (config.notifyChatId) {
-      return config.notifyChatId;
-    }
-
-    if (!config.supportUsername || typeof requestFn !== "function") {
+  async function findChatIdByUsername(username) {
+    if (!username || typeof requestFn !== "function") {
       return null;
     }
 
     try {
       const rows = await requestFn(
-        `/bot_users?username=ilike.${encodeURIComponent(config.supportUsername)}&select=user_id,chat_id,username&limit=5`
+        `/bot_users?username=ilike.${encodeURIComponent(username)}&select=user_id,chat_id,username&limit=5`
       );
       const match = (Array.isArray(rows) ? rows : []).find(
-        (row) => String(row.username || "").toLowerCase() === config.supportUsername.toLowerCase()
+        (row) => String(row.username || "").toLowerCase() === username.toLowerCase()
       );
       const chatId = match ? String(match.chat_id || match.user_id || "") : "";
       return /^-?\d{1,20}$/.test(chatId) ? chatId : null;
@@ -326,6 +324,31 @@ function createShopNotifier({ botToken, requestFn, fetchFn = fetch, env = proces
       console.error("[SHOP_NOTIFY_LOOKUP]", error?.message);
       return null;
     }
+  }
+
+  async function resolveOwnerChatId() {
+    return config.notifyChatId || findChatIdByUsername(config.supportUsername);
+  }
+
+  // Texnik ogohlantirishlar (Jebray xatolari) — do'kon egasiga emas, dasturchiga:
+  // DEV_ALERT_CHAT_ID, aks holda @vafoyev_n bo'yicha bot_users dan topilgan chat.
+  // Yetib bormasa — zaxira sifatida ADMIN_IDS ga.
+  async function notifyDeveloper(text, userId) {
+    if (!botToken) {
+      return false;
+    }
+
+    const developer = config.developerChatId || (await findChatIdByUsername(config.developerUsername));
+
+    if (developer && (await sendTo(developer, text, userId))) {
+      return true;
+    }
+
+    let delivered = false;
+    for (const adminId of config.adminIds) {
+      if (await sendTo(adminId, text, userId)) delivered = true;
+    }
+    return delivered;
   }
 
   async function notify(text, buyerId) {
@@ -368,6 +391,7 @@ function createShopNotifier({ botToken, requestFn, fetchFn = fetch, env = proces
   return {
     supportUsername: config.supportUsername,
     notify,
+    notifyDeveloper,
     notifyMainGroup,
   };
 }

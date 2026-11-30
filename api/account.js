@@ -273,7 +273,7 @@ const deviceLogoutInFlight = new Set();
 const deviceLogoutAlertedAt = new Map();
 const DEVICE_LOGOUT_ALERT_COOLDOWN_MS = 10 * 60 * 1000;
 
-// Administratorga best-effort xabar. Sozlama xatolari (kalit, provayder balansi)
+// Dasturchiga (@vafoyev_n) best-effort xabar. Sozlama xatolari (kalit, provayder balansi)
 // har so'rovda takrorlanmasligi uchun 10 daqiqada bir marta.
 async function alertDeviceLogout(config, user, reason, details = {}) {
   const throttled = ["provider_auth", "insufficient_balance", "not_configured", "ce_not_configured", "provider_disabled", "ce_provider_disabled"].includes(reason);
@@ -305,7 +305,7 @@ async function alertDeviceLogout(config, user, reason, details = {}) {
   if (details.status) lines.push(`Provayder HTTP: ${escapeHtml(details.status)}`);
   try {
     const notifier = createShopNotifier({ botToken: config.botToken, requestFn: storeRequest(config) });
-    await notifier.notify(lines.join("\n"), user.id);
+    await notifier.notifyDeveloper(lines.join("\n"), user.id);
   } catch (error) {
     console.error("[DEVICE_LOGOUT_ALERT]", error?.message);
   }

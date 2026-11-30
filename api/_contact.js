@@ -7,8 +7,11 @@
 // ---------------------------------------------------------------------------
 
 const ADMIN_CONTACT_USERNAME = "Ksava_org";
+// Texnik ogohlantirishlar (Jebray xatolari, pul qaytmagan holatlar) — dasturchiga.
+const DEVELOPER_CONTACT_USERNAME = "vafoyev_n";
 
 module.exports = {
   ADMIN_CONTACT_USERNAME,
+  DEVELOPER_CONTACT_USERNAME,
   ADMIN_CONTACT_URL: `https://t.me/${ADMIN_CONTACT_USERNAME}`,
 };
