@@ -276,7 +276,7 @@ const DEVICE_LOGOUT_ALERT_COOLDOWN_MS = 10 * 60 * 1000;
 // Administratorga best-effort xabar. Sozlama xatolari (kalit, provayder balansi)
 // har so'rovda takrorlanmasligi uchun 10 daqiqada bir marta.
 async function alertDeviceLogout(config, user, reason, details = {}) {
-  const throttled = ["provider_auth", "insufficient_balance", "not_configured", "ce_not_configured"].includes(reason);
+  const throttled = ["provider_auth", "insufficient_balance", "not_configured", "ce_not_configured", "provider_disabled", "ce_provider_disabled"].includes(reason);
   if (throttled) {
     const last = deviceLogoutAlertedAt.get(reason) || 0;
     if (Date.now() - last < DEVICE_LOGOUT_ALERT_COOLDOWN_MS) return;
@@ -289,6 +289,8 @@ async function alertDeviceLogout(config, user, reason, details = {}) {
     result_unknown: "Qurilmalardan chiqish: natija noma'lum, pul yechilgan va QAYTARILMAGAN",
     charge_refund_failed: "Qurilmalardan chiqish: provayder rad etdi, lekin pul QAYTARILMADI",
     ce_not_configured: "Email almashtirish: API kaliti sozlanmagan",
+    provider_disabled: "Qurilmalardan chiqish: Jebray xizmatni o'z tomonida o'chirgan — admin paneldan pauza qiling",
+    ce_provider_disabled: "Email almashtirish: Jebray xizmatni o'z tomonida o'chirgan — admin paneldan pauza qiling",
     ce_result_unknown: "Email almashtirish: natija noma'lum, pul yechilgan va QAYTARILMAGAN",
     ce_charge_refund_failed: "Email almashtirish: provayder rad etdi, lekin pul QAYTARILMADI",
   };
@@ -464,12 +466,12 @@ async function handleDeviceLogout(res, { config, user, body }) {
 
       if (isFinal && reason === "result_unknown") {
         await alertDeviceLogout(config, user, "result_unknown", details);
-      } else if (reason === "provider_auth" || reason === "insufficient_balance") {
+      } else if (reason === "provider_auth" || reason === "insufficient_balance" || reason === "provider_disabled") {
         await alertDeviceLogout(config, user, reason, details);
       }
 
       // Provayder kaliti/hisobi muammosi foydalanuvchiga "xizmat vaqtincha ishlamayapti".
-      const publicReason = reason === "provider_auth" ? "service_unavailable" : reason;
+      const publicReason = reason === "provider_auth" ? "service_unavailable" : reason === "provider_disabled" ? "service_paused" : reason;
       const status = {
         invalid_input: 400,
         invalid_email: 400,
@@ -478,6 +480,7 @@ async function handleDeviceLogout(res, { config, user, body }) {
         code_send_failed: 422,
         rate_limited: 429,
         not_configured: 503,
+        provider_disabled: 503,
         provider_auth: 502,
         timeout: 504,
         network: 502,
@@ -566,6 +569,7 @@ const CHANGE_EMAIL_STATUS = {
   rate_limited: 429,
   not_configured: 503,
   maintenance: 503,
+  provider_disabled: 503,
   provider_auth: 502,
   insufficient_balance: 502,
   timeout: 504,
@@ -680,9 +684,13 @@ async function handleChangeEmail(res, { config, user, body }) {
         await alertDeviceLogout(config, user, "ce_result_unknown", details);
       } else if (reason === "provider_auth" || reason === "insufficient_balance") {
         await alertDeviceLogout(config, user, reason, details);
+      } else if (reason === "provider_disabled") {
+        await alertDeviceLogout(config, user, "ce_provider_disabled", details);
       }
 
-      const publicReason = reason === "provider_auth" || reason === "insufficient_balance" ? "service_unavailable" : reason;
+      const publicReason = reason === "provider_auth" || reason === "insufficient_balance"
+        ? "service_unavailable"
+        : reason === "provider_disabled" ? "service_paused" : reason;
       return json(res, CHANGE_EMAIL_STATUS[reason] || 422, {
         ok: false,
         error: publicReason,

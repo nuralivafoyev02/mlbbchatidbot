@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
-const { JebrayResellerError, requestDeviceLogout } = require("../api/_jebray-reseller.js");
+const { JebrayResellerError, requestChangeEmail, requestDeviceLogout } = require("../api/_jebray-reseller.js");
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json" } });
@@ -106,4 +106,39 @@ test("Jebray device logout never falls back to FULL_INFO_API_KEY", async () => {
     if (saved.r === undefined) delete process.env.JEBRAY_RESELLER_API_KEY; else process.env.JEBRAY_RESELLER_API_KEY = saved.r;
     if (saved.f === undefined) delete process.env.FULL_INFO_API_KEY; else process.env.FULL_INFO_API_KEY = saved.f;
   }
+});
+
+async function reasonFor(fn) {
+  try {
+    await fn();
+  } catch (error) {
+    assert.ok(error instanceof JebrayResellerError);
+    return error.reason;
+  }
+  assert.fail("expected JebrayResellerError");
+}
+
+test("Jebray 'service disabled' is not misread as an invalid email", async () => {
+  const disabled = async () => jsonResponse({ success: false, error: "Change Email is currently disabled" }, 503);
+  assert.equal(
+    await reasonFor(() => requestChangeEmail({ step: "start", email: "player44@example.test" }, { apiKey: "k", fetchImpl: disabled })),
+    "provider_disabled"
+  );
+  assert.equal(
+    await reasonFor(() => requestChangeEmail({ step: "set_new_email", sessionId: "sess-123456", emailNew: "new@example.test" }, { apiKey: "k", fetchImpl: disabled })),
+    "provider_disabled"
+  );
+  const logoutDisabled = async () => jsonResponse({ success: false, error: "Device Logout is currently disabled" }, 503);
+  assert.equal(
+    await reasonFor(() => requestDeviceLogout({ type: "send-code", email: "player44@example.test", password: "Pass1234" }, { apiKey: "k", fetchImpl: logoutDisabled })),
+    "provider_disabled"
+  );
+});
+
+test("Jebray genuine email errors still map to invalid_email", async () => {
+  const bad = async () => jsonResponse({ success: false, error: "Invalid email format" }, 400);
+  assert.equal(
+    await reasonFor(() => requestChangeEmail({ step: "start", email: "player44@example.test" }, { apiKey: "k", fetchImpl: bad })),
+    "invalid_email"
+  );
 });
