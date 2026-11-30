@@ -33,21 +33,11 @@
   "queues": {
     "producers": [
       {
-        "binding": "BIND_INFO_QUEUE",
-        "queue": "mlbbchatidbot-bind-info"
-      },
-      {
         "binding": "BROADCAST_QUEUE",
         "queue": "mlbbchatidbot-broadcast"
       }
     ],
     "consumers": [
-      {
-        "queue": "mlbbchatidbot-bind-info",
-        "max_batch_size": 1,
-        "max_batch_timeout": 1,
-        "max_retries": 1
-      },
       {
         "queue": "mlbbchatidbot-broadcast",
         "max_batch_size": 1,
@@ -85,7 +75,6 @@
     "MLBB_LOOKUP_API_URL": "https://api.isan.eu.org/nickname/ml",
     "ADVANCED_SERVER_RANGES": "5101-5800",
     "SUPABASE_URL": "https://trybbxovootehqvaiydn.supabase.co",
-    "MLBB_BIND_INFO_TIMEOUT_MS": "120000",
     "TELEGRAM_TIMEOUT_MS": "5000",
     "FULL_INFO_API": "https://api.jebray.com",
     "FULL_INFO_TIMEOUT_MS": "30000",

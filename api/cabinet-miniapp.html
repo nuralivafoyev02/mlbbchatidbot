@@ -744,7 +744,7 @@
           no_history: "Hali limit ishlatilmagan.", no_history_setup: "Limitlar tarixi tez orada shu yerda ko'rinadi.",
           no_viewers: "Hozircha hech kim akkauntingizni tekshirmagan.",
           src_admin: "Admin", src_purchase: "Xarid", left_n: "qoldi {n}",
-          act_server_check: "Server tekshirdi", act_full_info: "To'liq ma'lumot oldi", act_bind_info: "Ulanmalarini ko'rdi",
+          act_server_check: "Server tekshirdi", act_full_info: "To'liq ma'lumot oldi",
           someone: "Foydalanuvchi",
           shop_fm: "Firstmail pochtalar", shop_fm_lead: "Balansdan to'lanadi — pochta va parol darhol shu yerda ochiladi.",
           no_fm: "Hozircha sotuvda pochta yo'q.", buy: "Sotib olish", price_agreed: "kelishiladi",
@@ -834,7 +834,7 @@
           no_history: "Лимиты ещё не использовались.", no_history_setup: "История лимитов скоро появится здесь.",
           no_viewers: "Пока никто не проверял ваши аккаунты.",
           src_admin: "Админ", src_purchase: "Покупка", left_n: "осталось {n}",
-          act_server_check: "Проверил сервер", act_full_info: "Получил полную инфо", act_bind_info: "Смотрел привязки",
+          act_server_check: "Проверил сервер", act_full_info: "Получил полную инфо",
           someone: "Пользователь",
           shop_fm: "Почты Firstmail", shop_fm_lead: "Оплата с баланса — почта и пароль откроются сразу.",
           no_fm: "Сейчас почт в продаже нет.", buy: "Купить", price_agreed: "договорная",
@@ -924,7 +924,7 @@
           no_history: "No limits used yet.", no_history_setup: "Your limit history will appear here soon.",
           no_viewers: "Nobody has checked your accounts yet.",
           src_admin: "Admin", src_purchase: "Purchase", left_n: "{n} left",
-          act_server_check: "Checked server", act_full_info: "Got full info", act_bind_info: "Viewed bindings",
+          act_server_check: "Checked server", act_full_info: "Got full info",
           someone: "User",
           shop_fm: "Firstmail mailboxes", shop_fm_lead: "Paid from your balance — the email and password open instantly.",
           no_fm: "No mailboxes for sale right now.", buy: "Buy", price_agreed: "negotiable",
@@ -1513,10 +1513,10 @@
 
       function viewerItemHtml(v) {
         var who = v.checker_username ? "@" + v.checker_username : (v.checker_name || L("someone"));
-        var ico = { full_info: ["file-earmark-text", ""], bind_info: ["link-45deg", "green"] }[v.action] || ["search", "gold"];
+        var ico = { full_info: ["file-earmark-text", ""] }[v.action] || ["search", "gold"];
         return '<div class="item"><div class="item-ico ' + ico[1] + '">' + icon(ico[0]) + "</div>" +
           '<div class="grow"><div class="item-title ellipsis">' + esc(who) + "</div>" +
-          '<div class="item-sub">' + esc(L("act_" + v.action) || v.action) + " · " + esc(v.account_id) + " (" + esc(v.zone_id) + ")</div></div>" +
+          '<div class="item-sub">' + esc(L("act_" + v.action) || L("act_server_check")) + " · " + esc(v.account_id) + " (" + esc(v.zone_id) + ")</div></div>" +
           '<div class="item-right item-sub">' + esc(timeAgo(v.created_at)) + "</div></div>";
       }
 

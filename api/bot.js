@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const { AsyncLocalStorage } = require("node:async_hooks");
 // --- i18n: Load from locale JSON files ---
 const SUPPORTED_LANGS = ["uz", "ru", "en"];
 const DEFAULT_LANG = "uz";
@@ -96,7 +97,6 @@ const ASYNC_RUNNER_BASE_URL = "https://async-runner.internal";
 const BROADCAST_RUNNER_NAME = "broadcast";
 const BUTTON_LANGUAGE = "🌐 Til almashtirish";
 const BUTTON_CHECK = "🔎 Server aniqlash";
-const BUTTON_BIND_INFO = "🔗 Ulanmalar";
 const BUTTON_STATS = "📊 Statistika";
 const BUTTON_USERS = "👥 Foydalanuvchilar";
 const BUTTON_ERRORS = "⚠️ Xatoliklar";
@@ -134,7 +134,6 @@ const FEEDBACK_MAX_LENGTH = 3000;
 const FEATURE_ACTIONS = Object.freeze({
   START: "start",
   SERVER_CHECK: "server_check",
-  BIND_INFO: "bind_info",
   FULL_INFO: "full_info",
   RESET_PW: "reset_pw",
   FEEDBACK: "feedback",
@@ -145,7 +144,6 @@ const FEATURE_ACTIONS = Object.freeze({
 const DAILY_REPORT_ACTION_KEYS = Object.freeze({
   start: "label_start",
   server_check: "label_server_check",
-  bind_info: "label_bind_info",
   full_info: "label_full_info",
   reset_pw: "label_reset_pw",
   feedback: "label_feedback",
@@ -176,26 +174,6 @@ function staticEmoji(name, fallback = "") {
 
 const MLBB_LOOKUP_API_URL =
   process.env.MLBB_LOOKUP_API_URL || "https://api.isan.eu.org/nickname/ml";
-const MLBB_BIND_INFO_PROVIDER = cleanEnv(process.env.MLBB_BIND_INFO_PROVIDER).toLowerCase();
-const MLBB_BIND_INFO_SHOW_DEVICES = !isFalseyEnv(process.env.MLBB_BIND_INFO_SHOW_DEVICES);
-const MLBB_BIND_INFO_API_KEY = cleanEnv(
-  process.env.MLBB_BIND_INFO_API_KEY ||
-    process.env.MLBB_STALKER_API_KEY ||
-    process.env.MLBB_API_KEY
-);
-const MLBB_BIND_INFO_API_URL = cleanEnv(
-  process.env.MLBB_BIND_INFO_API_URL ||
-    (MLBB_BIND_INFO_PROVIDER === "zite" ? "https://zite.lol/" : "") ||
-    (MLBB_BIND_INFO_API_KEY ? "https://api.mlbbstalker.pro/bind" : "")
-);
-const MLBB_BIND_INFO_API_METHOD = normalizeHttpMethod(
-  process.env.MLBB_BIND_INFO_API_METHOD ||
-    (MLBB_BIND_INFO_PROVIDER === "zite" || MLBB_BIND_INFO_API_KEY
-      ? "POST"
-      : "GET")
-);
-const MLBB_BIND_INFO_API_KEY_FIELD =
-  cleanEnv(process.env.MLBB_BIND_INFO_API_KEY_FIELD) || "x_key";
 const SUPABASE_URL = cleanEnv(process.env.SUPABASE_URL).replace(/\/+$/, "");
 const SUPABASE_CONFIG = resolveSupabaseConfig(process.env, SUPABASE_URL);
 const SUPABASE_SERVICE_KEY = SUPABASE_CONFIG.serviceKey;
@@ -218,14 +196,6 @@ const MLBB_LOOKUP_TIMEOUT_MS = parseBoundedNumber(
   800,
   10000
 );
-const MLBB_BIND_INFO_TIMEOUT_MS = parseBoundedNumber(
-  process.env.MLBB_BIND_INFO_TIMEOUT_MS,
-  isZiteBindInfoProvider()
-    ? 120000
-    : MLBB_LOOKUP_TIMEOUT_MS,
-  800,
-  120000
-);
 // Inline mode faqat server aniqlash uchun ishlaydi va imkon qadar tez javob
 // berishi kerak, shuning uchun umumiy MLBB_LOOKUP_TIMEOUT_MS dan qisqaroq,
 // alohida cheklovga ega.
@@ -234,15 +204,6 @@ const INLINE_SERVER_LOOKUP_TIMEOUT_MS = parseBoundedNumber(
   Math.min(MLBB_LOOKUP_TIMEOUT_MS, 3500),
   800,
   MLBB_LOOKUP_TIMEOUT_MS
-);
-// Inline rejimda Ulanmalar tekshiruvi ham parallel bajariladi, lekin bot javobini
-// sekinlatmasligi uchun alohida (server aniqlashga nisbatan kengroq, lekin to'liq
-// hisobdagi 120 soniyagacha emas) cheklangan timeout ishlatiladi.
-const INLINE_BIND_LOOKUP_TIMEOUT_MS = parseBoundedNumber(
-  process.env.INLINE_BIND_LOOKUP_TIMEOUT_MS,
-  Math.min(MLBB_BIND_INFO_TIMEOUT_MS, 15000),
-  800,
-  MLBB_BIND_INFO_TIMEOUT_MS
 );
 const FULL_INFO_API_URL = cleanEnv(process.env.FULL_INFO_API) || "https://api.jebray.com";
 const FULL_INFO_API_KEY = cleanEnv(process.env.FULL_INFO_API_KEY);
@@ -401,7 +362,17 @@ module.exports = async function handler(req, res, env = {}, ctx = null, extra = 
     }
 
     update = parseRequestBody(req.body);
-    await processUpdate(update, { env, ctx });
+
+    // Telegram webhook javobini kutib charchasa, update'ni qayta yuboradi —
+    // bir xil update_id ikkinchi marta bajarilmaydi (pul/limit ikki marta ketmasin).
+    if (isDuplicateUpdate(update)) {
+      return res.status(200).json({ ok: true, duplicate: true });
+    }
+
+    await requestScope.run(
+      { longTaskRunner: extra?.longTaskRunner || null, updateId: update?.update_id ?? null },
+      () => processUpdate(update, { env, ctx })
+    );
 
     return res.status(200).json({ ok: true });
   } catch (error) {
@@ -423,6 +394,143 @@ module.exports = async function handler(req, res, env = {}, ctx = null, extra = 
     });
   }
 };
+
+// ---------------------------------------------------------------------------
+// Uzoq ishlar (to'liq ma'lumot, parolni tiklash) — webhook ichida emas.
+// Provayder 30–90 soniya javob berishi mumkin; webhook shuncha band tursa
+// Telegram'ning 40 ta ulanishi to'lib, update'lar qayta yuboriladi. Shuning
+// uchun bot limitni tekshiradi, "kutib turing" xabarini yuboradi va ishni
+// AsyncRunner (Durable Object) ga topshiradi; javob Telegram'ga darhol qaytadi.
+// Worker'dan tashqarida (Vercel, testlar) runner yo'q — ish joyida bajariladi.
+// ---------------------------------------------------------------------------
+const requestScope = new AsyncLocalStorage();
+const LONG_TASK_KINDS = Object.freeze(["full_info", "reset_pw"]);
+const RECENT_UPDATE_TTL_MS = 10 * 60 * 1000;
+const RECENT_UPDATE_MAX = 2000;
+const recentUpdateIds = new Map();
+
+// Telegram qayta yuborgan update aynan bir xil bo'ladi — kalit update_id va
+// mazmun xeshi (bir xil update_id bilan boshqa mazmun kelsa, u takror emas).
+function isDuplicateUpdate(update) {
+  if (!Number.isSafeInteger(update?.update_id)) return false;
+  const id = `${update.update_id}:${crypto.createHash("sha1").update(JSON.stringify(update)).digest("base64")}`;
+  const now = Date.now();
+  const seenAt = recentUpdateIds.get(id);
+  if (seenAt && now - seenAt < RECENT_UPDATE_TTL_MS) return true;
+  recentUpdateIds.set(id, now);
+  if (recentUpdateIds.size > RECENT_UPDATE_MAX) {
+    for (const [key, at] of recentUpdateIds) {
+      if (recentUpdateIds.size <= RECENT_UPDATE_MAX / 2 && now - at < RECENT_UPDATE_TTL_MS) break;
+      recentUpdateIds.delete(key);
+    }
+  }
+  return false;
+}
+
+function isInWebhookScope() {
+  return Boolean(requestScope.getStore()?.longTaskRunner);
+}
+
+// true — ish runner'ga topshirildi (chaqiruvchi shu yerda to'xtaydi).
+async function deferLongTask(kind, chatId, input, user, { replyMarkup = null, waitMessage = null, deferred = false } = {}) {
+  const store = requestScope.getStore();
+  const runner = store?.longTaskRunner;
+  if (deferred || !runner || typeof runner.submit !== "function") return false;
+
+  const task = {
+    kind,
+    chatId,
+    input: String(input || ""),
+    user: {
+      id: user.id,
+      first_name: user.first_name || "",
+      last_name: user.last_name || "",
+      username: user.username || "",
+      language_code: user.language_code || "",
+    },
+    lang: getUserLang(user.id),
+    replyMarkup: replyMarkup || null,
+    waitMessage: waitMessage || null,
+    updateId: store.updateId ?? null,
+    at: Date.now(),
+  };
+
+  try {
+    return (await runner.submit(task)) === true;
+  } catch (error) {
+    console.error("[LONG_TASK_SUBMIT_ERROR]", kind, error?.message || error);
+    return false;
+  }
+}
+
+// AsyncRunner shu funksiyani chaqiradi (async-runner.mjs → /task).
+async function runLongTask(task = {}, options = {}) {
+  if (!task || !LONG_TASK_KINDS.includes(task.kind) || !task.chatId || !task.user?.id) {
+    return { ok: false, error: "invalid_task" };
+  }
+
+  if (task.lang) setUserLang(task.user.id, task.lang);
+  const runOptions = {
+    replyMarkup: task.replyMarkup ?? null,
+    skipWait: true,
+    waitMessage: normalizeBindWaitMessage(task.waitMessage),
+    deferred: true,
+    ctx: options.ctx || null,
+  };
+
+  try {
+    await requestScope.run({ longTaskRunner: null, updateId: task.updateId ?? null }, () =>
+      task.kind === "full_info"
+        ? handleFullInfoRequest(task.chatId, task.input, task.user, runOptions)
+        : handleResetPwRequest(task.chatId, task.input, task.user, runOptions)
+    );
+    return { ok: true };
+  } catch (error) {
+    console.error("[LONG_TASK_ERROR]", task.kind, error?.message || error);
+    recordError("long_task_failed", String(error?.message || error).slice(0, 300), { kind: task.kind, chatId: task.chatId });
+    await safeDeleteBindWaitMessage(task.chatId, runOptions.waitMessage);
+    await safeSendMessage(task.chatId, getErrorText(task.lang || DEFAULT_LANG), task.replyMarkup ?? null);
+    return { ok: false, error: "failed" };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Foydalanuvchi bo'yicha tezlik cheklovi (bitta isolate ichida). Tashqi
+// tekshiruv servislari ko'p so'rov ketsa bizni bloklashi mumkin — bitta user
+// daqiqasiga cheklangan miqdordan ko'p tekshiruv yubora olmaydi. Adminlar ozod.
+// ---------------------------------------------------------------------------
+const USER_THROTTLE_WINDOW_MS = 60 * 1000;
+const USER_THROTTLE_LIMITS = Object.freeze({
+  check: parseBoundedNumber(process.env.USER_CHECK_LIMIT_PER_MIN, 12, 1, 600),
+  heavy: parseBoundedNumber(process.env.USER_HEAVY_LIMIT_PER_MIN, 4, 1, 120),
+});
+const userThrottleHits = new Map();
+
+// null — ruxsat; son — necha soniyadan keyin qayta urinish mumkin.
+function takeUserThrottle(userId, bucket) {
+  if (!userId || isAdmin(userId)) return null;
+  const limit = USER_THROTTLE_LIMITS[bucket];
+  if (!limit) return null;
+  const now = Date.now();
+  const key = `${bucket}:${userId}`;
+  const hits = (userThrottleHits.get(key) || []).filter((at) => now - at < USER_THROTTLE_WINDOW_MS);
+  if (hits.length >= limit) {
+    userThrottleHits.set(key, hits);
+    return Math.max(1, Math.ceil((hits[0] + USER_THROTTLE_WINDOW_MS - now) / 1000));
+  }
+  hits.push(now);
+  userThrottleHits.set(key, hits);
+  if (userThrottleHits.size > 5000) {
+    for (const [k, list] of userThrottleHits) {
+      if (!list.length || now - list[list.length - 1] >= USER_THROTTLE_WINDOW_MS) userThrottleHits.delete(k);
+    }
+  }
+  return null;
+}
+
+async function replyThrottled(chatId, user, seconds, replyMarkup) {
+  await sendMessage(chatId, t("user_rate_limited", getUserLang(user.id), { seconds }), replyMarkup ?? null);
+}
 
 async function processUpdate(update, options = {}) {
   if (!update || typeof update !== "object") {
@@ -465,7 +573,7 @@ async function processUpdate(update, options = {}) {
   }
 
   // Inline rejim: istalgan chatda @botusername + ID/server yozilsa tekshiradi.
-  // Faqat Ulanmalar (bind) tekshiruvi — to'liq ma'lumot inline orqali qo'llab-quvvatlanmaydi.
+  // Faqat server aniqlash — to'liq ma'lumot inline orqali qo'llab-quvvatlanmaydi.
   if (update.inline_query) {
     await handleInlineQuery(update.inline_query, {
       updateId: update.update_id,
@@ -878,25 +986,6 @@ async function handleMessage(message, updateMeta = {}) {
     const isAllowed = await enforceMandatoryMembership(chatId, user, { ctx });
     if (!isAllowed) return;
 
-    if (isBindInfoCommand(addressedText) || isBindInfoCommand(addressing.input)) {
-      const bindInput = stripBindInfoCommand(addressedText);
-
-      if (!bindInput) {
-        const promptPromise = sendMessage(chatId, getBindInfoPromptText(), null);
-        await warnIfBindLimitReached(chatId, user, null);
-        await promptPromise;
-        return;
-      }
-
-      await handleBindInfoRequest(chatId, bindInput, user, {
-        replyMarkup: null,
-        skipWait: skipBindWait,
-        waitMessage: bindWaitMessage,
-        ctx,
-      });
-      return;
-    }
-
     if (isFullInfoCommand(addressedText) || isFullInfoCommand(addressing.input)) {
       const fullInput = stripFullInfoCommand(addressedText);
 
@@ -1136,36 +1225,9 @@ async function handleMessage(message, updateMeta = {}) {
     return;
   }
 
-  if (isBindInfoCommand(text)) {
-    const input = stripBindInfoCommand(text);
-
-    if (!input) {
-      rememberUserMode(user.id, "bind_info");
-      const promptPromise = sendMessage(chatId, getBindInfoPromptText(), mainKeyboard(user));
-      await warnIfBindLimitReached(chatId, user, mainKeyboard(user));
-      await promptPromise;
-      return;
-    }
-
-    rememberUserMode(user.id, "bind_info");
-    await handleBindInfoRequest(chatId, input, user, {
-      skipWait: skipBindWait,
-      waitMessage: bindWaitMessage,
-    });
-    return;
-  }
-
   if (isTranslatedKeyboardButton(text, "btn_check") || isTranslatedKeyboardButton(text, "btn_check_again")) {
     rememberUserMode(user.id, "server_check");
     await sendMessage(chatId, getCheckPromptText(), mainKeyboard(user));
-    return;
-  }
-
-  if (isTranslatedKeyboardButton(text, "btn_bind_info")) {
-    rememberUserMode(user.id, "bind_info");
-    const promptPromise = sendMessage(chatId, getBindInfoPromptText(), bindInfoForceReply(getUserLang(user.id)));
-    await warnIfBindLimitReached(chatId, user, mainKeyboard(user));
-    await promptPromise;
     return;
   }
 
@@ -1295,25 +1357,6 @@ async function handleMessage(message, updateMeta = {}) {
     } catch (err) {
       await sendMessage(chatId, `❌ Guruh topilmadi yoki bot u yerda admin emas:\n<code>${err.message}</code>`, mainKeyboard(user));
     }
-    return;
-  }
-
-  if (isBindInfoPromptReply(message)) {
-    rememberUserMode(user.id, "bind_info");
-    await handleBindInfoRequest(chatId, text, user, {
-      skipWait: skipBindWait,
-      waitMessage: bindWaitMessage,
-      ctx,
-    });
-    return;
-  }
-
-  if (getUserMode(user.id) === "bind_info") {
-    await handleBindInfoRequest(chatId, text, user, {
-      skipWait: skipBindWait,
-      waitMessage: bindWaitMessage,
-      ctx,
-    });
     return;
   }
 
@@ -1825,7 +1868,6 @@ const SHOP_EXIT_BUTTON_KEYS = [
   "btn_change_email",
   "btn_check",
   "btn_check_again",
-  "btn_bind_info",
   "btn_full_info",
   "btn_reset_pw",
   "btn_language",
@@ -2793,7 +2835,6 @@ async function handleProfileViewersRequest(chatId, user, messageId = null) {
   const actionLabels = {
     server_check: t("profile_viewers_action_check", lang),
     full_info: t("profile_viewers_action_full_info", lang),
-    bind_info: t("profile_viewers_action_bind_info", lang),
   };
 
   const lines = [t("profile_viewers_title", lang), ""];
@@ -2809,7 +2850,7 @@ async function handleProfileViewersRequest(chatId, user, messageId = null) {
         checker,
         accountId: v.account_id,
         zoneId: v.zone_id,
-        action: actionLabels[v.action] || v.action,
+        action: actionLabels[v.action] || actionLabels.server_check,
         time: formatProfileEventTime(v.created_at),
       }));
       lines.push("");
@@ -3363,104 +3404,6 @@ async function handleMessageCommand(chatId, user, message) {
   );
 }
 
-async function warnIfBindLimitReached(chatId, user, replyMarkup) {
-  if (isAdmin(user.id) || !isSupabaseConfigured() || isSupabaseAuthTemporarilyDisabled()) {
-    return;
-  }
-
-  try {
-    const limitResult = await supabaseRpc("check_bind_limit_only", {
-      p_user_id: toPgBigint(user.id),
-      p_limit: 10,
-    });
-
-    if (limitResult && limitResult.allowed === false) {
-      await sendMessage(chatId, getBindInfoLimitReachedText(getUserLang(user.id)), replyMarkup);
-    }
-  } catch (error) {
-    console.error("[BIND_LIMIT_PRECHECK_ERROR]", error);
-  }
-}
-
-async function handleBindInfoRequest(chatId, input, user = {}, options = {}) {
-  const parsed = parseMlbbInput(input);
-  const replyMarkup =
-    Object.hasOwn(options, "replyMarkup") ? options.replyMarkup : resultKeyboard(user);
-  let waitMessage = options.waitMessage || null;
-
-  if (!parsed.ok) {
-    await sendMessage(chatId, getInvalidBindInfoInputText(getUserLang(user.id)), replyMarkup);
-    await safeDeleteBindWaitMessage(chatId, waitMessage);
-    return;
-  }
-
-  let limitData = null;
-  if (!isAdmin(user.id) && isSupabaseConfigured() && !isSupabaseAuthTemporarilyDisabled()) {
-    try {
-      const limitResult = await supabaseRpc("check_and_consume_bind_limit", {
-        p_user_id: toPgBigint(user.id),
-        p_limit: 10
-      });
-      if (limitResult && limitResult.allowed === false) {
-        await safeDeleteBindWaitMessage(chatId, waitMessage);
-        await sendMessage(chatId, getBindInfoLimitReachedText(getUserLang(user.id)), replyMarkup);
-        return;
-      }
-      if (limitResult && typeof limitResult.remaining === "number") {
-        limitData = limitResult;
-      }
-    } catch (error) {
-      console.error("[BIND_LIMIT_CHECK_ERROR]", error);
-    }
-  }
-
-  void safeSendChatAction(chatId, "typing");
-
-  if (!options.skipWait) {
-    const waitResponse = await safeSendMessage(chatId, getBindInfoWaitText(getUserLang(user.id)), replyMarkup);
-    waitMessage = normalizeBindWaitMessage({
-      chatId,
-      messageId: waitResponse?.result?.message_id,
-    });
-  }
-
-  const bindInfo = await lookupMlbbBindInfo(parsed.accountId, parsed.zoneId);
-  trackFeatureUse(user, { id: chatId }, FEATURE_ACTIONS.BIND_INFO);
-
-  if (!bindInfo.ok) {
-    recordError("mlbb_bind_info_failed", bindInfo.technicalReason || bindInfo.reason, {
-      accountId: parsed.accountId,
-      zoneId: parsed.zoneId,
-      status: bindInfo.status,
-    });
-
-    await sendMessage(chatId, getBindInfoFailedText(bindInfo.reason, getUserLang(user.id)), replyMarkup);
-    await safeDeleteBindWaitMessage(chatId, waitMessage);
-    return;
-  }
-
-  await sendMessage(
-    chatId,
-    getBindInfoResultText({
-      accountId: parsed.accountId,
-      zoneId: parsed.zoneId,
-      ...bindInfo.data,
-    }, limitData),
-    replyMarkup
-  );
-  await safeDeleteBindWaitMessage(chatId, waitMessage);
-  runAccountOwnerNotify(options.ctx, user, parsed.accountId, parsed.zoneId, FEATURE_ACTIONS.BIND_INFO);
-
-  if (MAIN_GROUP_ID && String(chatId) !== MAIN_GROUP_ID) {
-    const userMention = user.username ? `@${user.username}` : `<a href="tg://user?id=${user.id}">${user.first_name || "Foydalanuvchi"}</a>`;
-    const notificationText = `#foydalanish\n${userMention} <b>${parsed.accountId} (${parsed.zoneId})</b> ni ulanmalarini tekshirdi.`;
-    const inlineKeyboard = {
-      inline_keyboard: [[{ text: t("btn_open_profile", getUserLang(user.id)), url: `tg://user?id=${user.id}` }]]
-    };
-    await notifyMainGroupAfterResult(options.ctx, notificationText, inlineKeyboard);
-  }
-}
-
 const INLINE_DEDUP_TTL_MS = 30 * 1000;
 
 async function answerInlineQuery(inlineQueryId, results, options = {}) {
@@ -3514,10 +3457,7 @@ async function notifyInlineUsage(user, accountId, zoneId, feature, ctx) {
   const userMention = user.username
     ? `@${user.username}`
     : `<a href="tg://user?id=${user.id}">${user.first_name || "Foydalanuvchi"}</a>`;
-  const actionWord =
-    feature === FEATURE_ACTIONS.SERVER_CHECK
-      ? "ni check qildi."
-      : "ni ulanmalarini tekshirdi.";
+  const actionWord = "ni check qildi.";
   const notificationText = `#foydalanish\n${userMention} <b>${accountId} (${zoneId})</b> ${actionWord}`;
   const inlineKeyboard = {
     inline_keyboard: [[{ text: t("btn_open_profile", getUserLang(user.id)), url: `tg://user?id=${user.id}` }]],
@@ -3580,8 +3520,11 @@ async function handleInlineQuery(inlineQuery, options = {}) {
       return await answerInlineQuery(queryId, recent.results);
     }
 
-    // Server aniqlash — inline rejim hozircha faqat shu funksiya uchun ishlaydi.
-    // Ulanmalar (bind info) tekshiruvi keyinchalik qo'shiladi.
+    if (takeUserThrottle(userId, "check")) {
+      return await answerInlineQuery(queryId, []);
+    }
+
+    // Server aniqlash — inline rejim faqat shu funksiya uchun ishlaydi.
     const serverLookup = await lookupMlbbAccount(parsed.accountId, parsed.zoneId, {
       timeoutMs: INLINE_SERVER_LOOKUP_TIMEOUT_MS,
     });
@@ -3698,6 +3641,15 @@ async function handleFullInfoRequest(chatId, input, user = {}, options = {}) {
     return;
   }
 
+  if (!options.deferred) {
+    const retryIn = takeUserThrottle(user.id, "heavy");
+    if (retryIn) {
+      await safeDeleteBindWaitMessage(chatId, waitMessage);
+      await replyThrottled(chatId, user, retryIn, replyMarkup);
+      return;
+    }
+  }
+
   // Paket (limit) tizimi: admin bo'lmagan userlar faqat qolgan paket qoldig'i
   //cha tekshirishi mumkin. Kunlik reset YO'Q — admin limit qo'shib turadi.
   // Boshlang'ich paket (5 ta) bazada full_info_quota default'i bilan beriladi.
@@ -3761,6 +3713,10 @@ async function handleFullInfoRequest(chatId, input, user = {}, options = {}) {
       chatId,
       messageId: waitResponse?.result?.message_id,
     });
+  }
+
+  if (await deferLongTask("full_info", chatId, input, user, { replyMarkup, waitMessage, deferred: options.deferred })) {
+    return;
   }
 
   const fullInfo = await lookupMlbbFullInfo(parsed.accountId, parsed.zoneId);
@@ -4160,6 +4116,10 @@ async function handleResetPwRequest(chatId, input, user = {}, options = {}) {
       chatId,
       messageId: waitResponse?.result?.message_id,
     });
+  }
+
+  if (await deferLongTask("reset_pw", chatId, input, user, { replyMarkup, waitMessage, deferred: options.deferred })) {
+    return;
   }
 
   const resetResult = await lookupResetPassword(email);
@@ -4948,6 +4908,12 @@ async function detectAndReply(chatId, input, user = {}, options = {}) {
     return;
   }
 
+  const retryIn = takeUserThrottle(user.id, "check");
+  if (retryIn) {
+    await replyThrottled(chatId, user, retryIn, replyMarkup);
+    return;
+  }
+
   void safeSendChatAction(chatId, "typing");
 
   const lookup = await lookupMlbbAccount(parsed.accountId, parsed.zoneId);
@@ -5068,602 +5034,6 @@ async function lookupMlbbAccount(accountId, zoneId, options = {}) {
       technicalReason: error.message || "Lookup API ishlamadi",
     };
   }
-}
-
-async function lookupMlbbBindInfo(accountId, zoneId, options = {}) {
-  const timeoutMs = options.timeoutMs || MLBB_BIND_INFO_TIMEOUT_MS;
-
-  // 1) Jebray (api.jebray.com) — birinchi urinish
-  const jebrayResult = await lookupJebrayMlbbBindInfo(accountId, zoneId, timeoutMs);
-  if (jebrayResult.ok) {
-    return jebrayResult;
-  }
-
-  // 2) Default API (MLBB_BIND_INFO_API_URL) — sozlangan bo'lsa
-  if (!MLBB_BIND_INFO_API_URL) {
-    return jebrayResult;
-  }
-
-  try {
-    const request = buildBindInfoRequest(accountId, zoneId);
-
-    const response = await fetchWithTimeout(request.url, {
-      method: request.method,
-      headers: request.headers,
-      body: request.body,
-      timeoutMs,
-    });
-
-    const contentType = response.headers.get("content-type") || "";
-    const bodyText = await response.text();
-    const data = contentType.includes("application/json")
-      ? safeJsonParse(bodyText)
-      : safeJsonParse(bodyText) || null;
-
-    if (!response.ok) {
-      const reason = getFriendlyBindInfoReason({
-        status: response.status,
-        contentType,
-        bodyText,
-        data,
-      });
-
-      return {
-        ok: false,
-        provider: "bind_info_api",
-        reason,
-        technicalReason: `Bind info API HTTP ${response.status}: ${clipText(
-          bodyText || response.statusText,
-          180
-        )}`,
-        status: response.status,
-        data,
-      };
-    }
-
-    const normalized = normalizeBindInfoResponse(data);
-
-    if (!normalized.ok) {
-      return {
-        ok: false,
-        provider: "bind_info_api",
-        reason: getFriendlyBindInfoReason({
-          contentType,
-          bodyText,
-          data,
-          fallback: normalized.reason,
-        }),
-        technicalReason: normalized.reason,
-        data,
-      };
-    }
-
-    return {
-      ok: true,
-      provider: "bind_info_api",
-      data: normalized.data,
-    };
-  } catch (error) {
-    return {
-      ok: false,
-      provider: "bind_info_api",
-      reason: getFriendlyBindInfoReason({ error }),
-      technicalReason: error.message || "Bind info API ishlamadi",
-    };
-  }
-}
-
-async function lookupJebrayMlbbBindInfo(accountId, zoneId, timeoutMs = FULL_INFO_TIMEOUT_MS) {
-  if (!FULL_INFO_API_KEY) {
-    return {
-      ok: false,
-      provider: "jebray_bind",
-      reason: "bind_info_api_not_configured",
-      technicalReason: "FULL_INFO_API_KEY env sozlanmagan (Jebray bind uchun)",
-    };
-  }
-
-  try {
-    const url = `${FULL_INFO_API_URL.replace(/\/+$/, "")}/tools/cek-bind`;
-
-    const response = await fetchWithTimeout(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-API-Key": FULL_INFO_API_KEY,
-      },
-      body: JSON.stringify({
-        player_id: Number(accountId),
-        zone_id: Number(zoneId),
-      }),
-      timeoutMs,
-    });
-
-    const bodyText = await response.text();
-    const data = safeJsonParse(bodyText);
-
-    if (!response.ok) {
-      const reason = getFriendlyBindInfoReason({
-        status: response.status,
-        data,
-      });
-
-      return {
-        ok: false,
-        provider: "jebray_bind",
-        reason,
-        technicalReason: `Jebray bind API HTTP ${response.status}: ${clipText(
-          bodyText || response.statusText,
-          180
-        )}`,
-        status: response.status,
-        data,
-      };
-    }
-
-    if (!data || data.success !== true || !data.data) {
-      return {
-        ok: false,
-        provider: "jebray_bind",
-        reason: getFriendlyBindInfoReason({
-          status: response.status,
-          data,
-          fallback: "Jebray bind API muvaffaqiyatsiz",
-        }),
-        technicalReason: bodyText
-          ? clipText(bodyText, 180)
-          : "Jebray bind API bo\'sh javob qaytardi",
-        status: response.status,
-        data,
-      };
-    }
-
-    const normalized = normalizeBindInfoResponse(data);
-
-    if (!normalized.ok) {
-      return {
-        ok: false,
-        provider: "jebray_bind",
-        reason: normalized.reason,
-        technicalReason: normalized.reason,
-        data,
-      };
-    }
-
-    return {
-      ok: true,
-      provider: "jebray_bind",
-      data: normalized.data,
-    };
-  } catch (error) {
-    return {
-      ok: false,
-      provider: "jebray_bind",
-      reason: getFriendlyBindInfoReason({ error }),
-      technicalReason: error.message || "Jebray bind API ishlamadi",
-    };
-  }
-}
-
-function getFriendlyBindInfoReason(details = {}) {
-  const status = Number(details.status);
-  const message = cleanEnv(
-    details.data?.message ||
-      details.data?.error ||
-      details.data?.reason ||
-      details.fallback ||
-      details.error?.message
-  );
-  const lowered = message.toLowerCase();
-  const contentType = cleanEnv(details.contentType).toLowerCase();
-  const bodyText = cleanEnv(details.bodyText);
-
-  if (
-    status === 401 ||
-    status === 403 ||
-    /unauthori[sz]ed|forbidden|auth|token|login|credential|api key/i.test(message)
-  ) {
-    return "bind_info_provider_auth_required";
-  }
-
-  if (status === 404 || /not found/i.test(message)) {
-    return "bind_info_provider_not_found";
-  }
-
-  if ([522, 523, 524, 525, 526].includes(status)) {
-    return "bind_info_provider_unavailable";
-  }
-
-  if (status === 429 || /rate limit|too many/i.test(lowered)) {
-    return "bind_info_provider_rate_limited";
-  }
-
-  if (details.error?.name === "AbortError" || /abort|timeout|timed out/i.test(message)) {
-    return "bind_info_provider_timeout";
-  }
-
-  if (
-    contentType.includes("text/html") ||
-    /^<!doctype html|^<html[\s>]/i.test(bodyText)
-  ) {
-    return "bind_info_provider_html_response";
-  }
-
-  return details.fallback || "bind_info_lookup_failed";
-}
-
-function buildBindInfoRequest(accountId, zoneId) {
-  const method = MLBB_BIND_INFO_API_METHOD === "POST" ? "POST" : "GET";
-  const url = new URL(MLBB_BIND_INFO_API_URL);
-  const headers = {
-    Accept: "application/json",
-    "User-Agent": "MLBB-Server-Detector-Bot/1.0",
-  };
-
-  if (isZiteBindInfoProvider()) {
-    return {
-      method: "POST",
-      url: url.toString(),
-      headers: {
-        ...headers,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        role_id: Number(accountId),
-        zone_id: Number(zoneId),
-      }),
-    };
-  }
-
-  if (method === "POST") {
-    const payload = {
-      player_id: accountId,
-      server_id: zoneId,
-    };
-
-    if (MLBB_BIND_INFO_API_KEY) {
-      payload[MLBB_BIND_INFO_API_KEY_FIELD] = MLBB_BIND_INFO_API_KEY;
-    }
-
-    return {
-      method,
-      url: url.toString(),
-      headers: {
-        ...headers,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    };
-  }
-
-  setMissingSearchParam(url, "id", accountId);
-  setMissingSearchParam(url, "zone", zoneId);
-  setMissingSearchParam(url, "server", zoneId);
-  setMissingSearchParam(url, "player_id", accountId);
-  setMissingSearchParam(url, "server_id", zoneId);
-
-  if (MLBB_BIND_INFO_API_KEY) {
-    setMissingSearchParam(url, MLBB_BIND_INFO_API_KEY_FIELD, MLBB_BIND_INFO_API_KEY);
-  }
-
-  return {
-    method,
-    url: url.toString(),
-    headers,
-    body: undefined,
-  };
-}
-
-function setMissingSearchParam(url, key, value) {
-  if (!url.searchParams.has(key)) {
-    url.searchParams.set(key, value);
-  }
-}
-
-function firstDefinedValue(...values) {
-  return values.find((value) => value !== undefined && value !== null);
-}
-
-function firstObjectValue(...values) {
-  return values.find((value) => value && typeof value === "object") || null;
-}
-
-function hasDirectBindKeys(source = {}) {
-  if (!source || typeof source !== "object" || Array.isArray(source)) {
-    return false;
-  }
-
-  return Object.keys(source).some((key) =>
-    [
-      "moonton",
-      "moontonemail",
-      "email",
-      "vk",
-      "googleplay",
-      "google",
-      "gp",
-      "tiktok",
-      "facebook",
-      "fb",
-      "apple",
-      "appleid",
-      "gcid",
-      "gamecenter",
-      "telegram",
-      "tg",
-      "whatsapp",
-      "wa",
-    ].includes(String(key).toLowerCase().replace(/[\s_-]+/g, ""))
-  );
-}
-
-function hasFlatDeviceLoginKeys(source = {}) {
-  if (!source || typeof source !== "object" || Array.isArray(source)) {
-    return false;
-  }
-
-  return Object.keys(source).some((key) => {
-    const normalized = String(key).toLowerCase().replace(/[\s_-]+/g, "");
-
-    return (
-      normalized.includes("devicelogin") &&
-      (normalized.includes("android") ||
-        normalized.includes("ios") ||
-        normalized.includes("iphone"))
-    );
-  });
-}
-
-function normalizeBindInfoResponse(data) {
-  const root = data?.data || data?.result || data?.account || data;
-
-  if (!root || typeof root !== "object") {
-    return {
-      ok: false,
-      reason: "Bind info API bo‘sh javob qaytardi",
-    };
-  }
-
-  const playerInfoRoot = firstObjectValue(root.player_info, root.playerInfo, root.info);
-  const bindingsSource = firstDefinedValue(
-    playerInfoRoot?.bind_account,
-    playerInfoRoot?.bindAccount,
-    playerInfoRoot?.bindings,
-    playerInfoRoot?.bind,
-    playerInfoRoot?.accounts,
-    root.bindings,
-    root.bind,
-    root.accounts,
-    root.account_bindings,
-    root.accountBindings,
-    root.bind_account,
-    root.bindAccount,
-    root.bound_accounts,
-    root.boundAccounts,
-    root.social,
-    root.socials,
-    hasDirectBindKeys(root) ? root : undefined
-  );
-
-  if (bindingsSource === undefined) {
-    return {
-      ok: false,
-      reason: "Bind info API ulanmalar ma’lumotini qaytarmadi",
-    };
-  }
-
-  const bindingsRoot = normalizeNamedBindCollection(bindingsSource);
-  const deviceRoot = normalizeNamedBindCollection(
-    firstDefinedValue(
-      playerInfoRoot?.device_login,
-      playerInfoRoot?.deviceLogin,
-      playerInfoRoot?.connected_device,
-      playerInfoRoot?.connectedDevice,
-      playerInfoRoot?.connected_devices,
-      playerInfoRoot?.connectedDevices,
-      root.device_login,
-      root.deviceLogin,
-      root.connected_device,
-      root.connectedDevice,
-      root.connected_devices,
-      root.connectedDevices,
-      root.device,
-      root.devices,
-      root.login,
-      root.quick_login,
-      root.quickLogin,
-      hasFlatDeviceLoginKeys(root) ? root : undefined,
-      hasFlatDeviceLoginKeys(playerInfoRoot) ? playerInfoRoot : undefined
-    ) ||
-      {}
-  );
-
-  return {
-    ok: true,
-    data: {
-      bindings: {
-        moonton: pickFirstValue(bindingsRoot, [
-          "moonton",
-          "Moonton",
-          "moonton_email",
-          "moontonEmail",
-          "email",
-        ]),
-        vk: pickFirstValue(bindingsRoot, ["vk", "VK"]),
-        googlePlay: pickFirstValue(bindingsRoot, [
-          "google_play",
-          "googlePlay",
-          "Google Play",
-          "google",
-          "gp",
-        ]),
-        tiktok: pickFirstValue(bindingsRoot, ["tiktok", "tikTok", "TikTok"]),
-        facebook: pickFirstValue(bindingsRoot, ["facebook", "fb", "Facebook"]),
-        apple: pickFirstValue(bindingsRoot, ["apple", "Apple", "apple_id", "appleId"]),
-        gcid: pickFirstValue(bindingsRoot, ["gcid", "GCID", "game_center", "gameCenter"]),
-        telegram: pickFirstValue(bindingsRoot, ["telegram", "Telegram", "tg"]),
-        whatsapp: pickFirstValue(bindingsRoot, ["whatsapp", "WhatsApp", "wa"]),
-      },
-      deviceLogin: {
-        android: pickFirstValue(deviceRoot, [
-          "android",
-          "Android",
-          "android_count",
-          "androidCount",
-          "android_device",
-          "androidDevice",
-          "android_devices",
-          "androidDevices",
-          "android_login",
-          "androidLogin",
-          "device login android",
-          "deviceLoginAndroid",
-          "login_android",
-          "loginAndroid",
-        ]),
-        ios: pickFirstValue(deviceRoot, [
-          "ios",
-          "iOS",
-          "IOS",
-          "iphone",
-          "iPhone",
-          "ios_count",
-          "iosCount",
-          "iphone_count",
-          "iphoneCount",
-          "ios_device",
-          "iosDevice",
-          "ios_devices",
-          "iosDevices",
-          "ios_login",
-          "iosLogin",
-          "device login ios",
-          "deviceLoginIos",
-          "login_ios",
-          "loginIos",
-        ]),
-      },
-    },
-  };
-}
-
-function normalizeNamedBindCollection(source = {}) {
-  if (!Array.isArray(source)) {
-    return source;
-  }
-
-  return source.reduce((result, item) => {
-    if (typeof item === "string") {
-      result[item] = true;
-      return result;
-    }
-
-    if (!item || typeof item !== "object") {
-      return result;
-    }
-
-    const name =
-      item.key ||
-      item.name ||
-      item.type ||
-      item.platform ||
-      item.provider ||
-      item.account ||
-      item.title;
-
-    if (name) {
-      const key = normalizeBindCollectionKey(name);
-
-      result[key] = chooseBindValue(
-        result[key],
-        getBindCollectionItemValue(item, name)
-      );
-      return result;
-    }
-
-    return {
-      ...result,
-      ...item,
-    };
-  }, {});
-}
-
-function normalizeBindCollectionKey(name) {
-  const text = String(name || "").toLowerCase();
-
-  if (text.includes("moonton")) return "moonton";
-  if (text.includes("google") || text === "gg") return "googlePlay";
-  if (text.includes("facebook") || text === "fb") return "facebook";
-  if (text.includes("tiktok")) return "tiktok";
-  if (text.includes("apple")) return "apple";
-  if (text.includes("game center") || text.includes("gcid")) return "gcid";
-  if (text.includes("telegram") || text === "tg") return "telegram";
-  if (text.includes("whatsapp") || text === "wa") return "whatsapp";
-  if (text.includes("android")) return "android";
-  if (text.includes("ios") || text.includes("iphone")) return "ios";
-  if (text === "vk" || text.includes("vkontakte")) return "vk";
-
-  return name;
-}
-
-function getBindCollectionItemValue(item = {}, platformName = "") {
-  const itemNameValue =
-    item.name &&
-    normalizeBindCollectionKey(item.name) !== normalizeBindCollectionKey(platformName)
-      ? item.name
-      : undefined;
-  const candidates = [
-    item.data,
-    item.value,
-    item.email,
-    item.mail,
-    item.username,
-    item.userName,
-    item.account_name,
-    item.accountName,
-    item.nickname,
-    itemNameValue,
-    item.id,
-    item.uid,
-    item.open_id,
-    item.openId,
-    item.count,
-    item.total,
-    item.status,
-    item.bind_status,
-    item.bindStatus,
-    item.bound,
-    item.linked,
-    item.connected,
-    item.is_bound,
-    item.isBound,
-    item.is_linked,
-    item.isLinked,
-    item.is_connected,
-    item.isConnected,
-  ];
-
-  for (const candidate of candidates) {
-    if (candidate === undefined || candidate === null) {
-      continue;
-    }
-
-    if (!isEmptyBindValue(normalizeBindValue(candidate))) {
-      return candidate;
-    }
-  }
-
-  const explicitEmpty = candidates.find((candidate) => candidate !== undefined);
-
-  return explicitEmpty ?? true;
-}
-
-function chooseBindValue(currentValue, nextValue) {
-  if (isEmptyBindValue(normalizeBindValue(currentValue))) {
-    return nextValue;
-  }
-
-  return currentValue;
 }
 
 function normalizeLookupResponse(data) {
@@ -6600,42 +5970,6 @@ function maybeRegisterBotCommands() {
   void registerBotCommands().catch(() => {});
 }
 
-function getBindInfoPromptText() {
-  return [
-    "🔗 <b>Ulanmalar</b>",
-    "",
-    "MLBB <b>Account ID</b> va <b>Server/Zone ID</b> ni yuboring.",
-    "",
-    "<b>Namuna:</b>",
-    "<code>1006613098 (13019)</code>",
-  ].join("\n");
-}
-
-function getBindInfoLimitReachedText(lang) {
-  lang = lang || DEFAULT_LANG;
-  return t("bind_info_limit_reached", lang);
-}
-
-function getInvalidBindInfoInputText(lang) {
-  lang = lang || DEFAULT_LANG;
-  return t("invalid_bind_input", lang);
-}
-
-function getBindInfoFailedText(reason = "", lang) {
-  lang = lang || DEFAULT_LANG;
-  if (/ulanmalar ma‘lumotini qaytarmadi|ulanmalar ma'lumotini qaytarmadi/i.test(reason)) return t("bind_failed_no_data", lang);
-  if (reason === "bind_info_provider_auth_required") return t("bind_failed_auth_required", lang);
-  if (reason === "bind_info_provider_not_found" || reason === "bind_info_provider_html_response") return t("bind_failed_provider_down", lang);
-  if (reason === "bind_info_provider_timeout") return t("bind_failed_provider_timeout", lang);
-  if (reason === "bind_info_provider_unavailable" || reason === "bind_info_provider_rate_limited") return t("bind_failed_provider_unavailable", lang);
-  return t("bind_failed_generic", lang);
-}
-
-function getBindInfoWaitText(lang) {
-  lang = lang || DEFAULT_LANG;
-  return t("bind_info_wait", lang);
-}
-
 function getFullInfoPromptText(lang) {
   lang = lang || DEFAULT_LANG;
   return t("full_info_prompt", lang);
@@ -6756,41 +6090,6 @@ function telegraphNode(tag, children, attrs) {
 
 function telegraphText(text) {
   return String(text ?? "");
-}
-
-function getBindInfoResultText(result = {}, limitData = null, lang) {
-  lang = lang || DEFAULT_LANG;
-  const bindings = result.bindings || {};
-  const deviceLogin = result.deviceLogin || {};
-  const hasDeviceLogin = MLBB_BIND_INFO_SHOW_DEVICES && hasDeviceLoginData(deviceLogin);
-  const deviceLines = hasDeviceLogin ? getDeviceLoginResultLines(deviceLogin) : [];
-
-  const lines = [
-    t("bind_info_title", lang),
-    "",
-    t("bind_info_id", lang, { accountId: escapeHtml(result.accountId) }),
-    t("bind_info_server", lang, { zoneId: escapeHtml(result.zoneId) }),
-    "",
-    t("bind_moonton", lang, { value: escapeHtml(bindings.moonton) }),
-    t("bind_vk", lang, { value: escapeHtml(bindings.vk) }),
-    t("bind_google_play", lang, { value: escapeHtml(bindings.googlePlay) }),
-    t("bind_tiktok", lang, { value: escapeHtml(bindings.tiktok) }),
-    t("bind_facebook", lang, { value: escapeHtml(bindings.facebook) }),
-    t("bind_apple", lang, { value: escapeHtml(bindings.apple) }),
-    t("bind_gcid", lang, { value: escapeHtml(bindings.gcid) }),
-    t("bind_telegram", lang, { value: escapeHtml(bindings.telegram) }),
-    t("bind_whatsapp", lang, { value: escapeHtml(bindings.whatsapp) }),
-    ...deviceLines,
-  ];
-
-  if (limitData !== null) {
-    const remaining = limitData.remaining;
-    const total = limitData.total_limit || 10;
-    lines.push("");
-    lines.push(t("bind_limit_remaining", lang, { remaining, total }));
-  }
-
-  return lines.filter((line, index, arr) => line || arr[index + 1]).join("\n");
 }
 
 function getFeedbackPromptText(lang) {
@@ -7428,14 +6727,6 @@ function feedbackForceReply(lang) {
   };
 }
 
-function bindInfoForceReply(lang) {
-  return {
-    force_reply: true,
-    selective: true,
-    input_field_placeholder: t("placeholder_bind_info", lang || DEFAULT_LANG),
-  };
-}
-
 function fullInfoForceReply(lang) {
   return {
     force_reply: true,
@@ -7566,16 +6857,6 @@ async function editMessageText(chatId, messageId, text, replyMarkup) {
 
 function shouldEnrichPremiumEmoji(options = {}) {
   return !options.plain && options.premiumEmoji !== false;
-}
-
-function bindProviderEmoji(provider, fallbackEmoji) {
-  const premiumEmoji = PREMIUM_BIND_PROVIDER_EMOJIS[provider];
-
-  if (!premiumEmoji?.id) {
-    return fallbackEmoji;
-  }
-
-  return telegramEmoji(premiumEmoji.emoji || fallbackEmoji, premiumEmoji.id);
 }
 
 function telegramEmoji(emoji, emojiId) {
@@ -7783,18 +7064,45 @@ async function telegram(method, payload) {
   }
 }
 
-async function callTelegram(method, payload) {
-  const response = await fetchWithTimeout(`${TG_API}/${method}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-    timeoutMs: TELEGRAM_TIMEOUT_MS,
-  });
+// Telegram 429 (flood limit): `retry_after` soniya kutib qayta yuboramiz.
+// Webhook ichida ko'pi bilan ~10 s, fon ishlarida (AsyncRunner) 30 s gacha.
+const TELEGRAM_429_MAX_ATTEMPTS = 3;
 
-  const bodyText = await response.text();
-  const data = safeJsonParse(bodyText);
+function telegramRetryCapSeconds() {
+  return isInWebhookScope() ? 10 : 30;
+}
+
+async function callTelegram(method, payload) {
+  let response;
+  let bodyText = "";
+  let data = null;
+
+  for (let attempt = 1; ; attempt += 1) {
+    response = await fetchWithTimeout(`${TG_API}/${method}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      timeoutMs: TELEGRAM_TIMEOUT_MS,
+    });
+
+    bodyText = await response.text();
+    data = safeJsonParse(bodyText);
+
+    const retryAfter = Number(data?.parameters?.retry_after);
+    if (
+      response.status !== 429 ||
+      attempt >= TELEGRAM_429_MAX_ATTEMPTS ||
+      !Number.isFinite(retryAfter) ||
+      retryAfter > telegramRetryCapSeconds()
+    ) {
+      break;
+    }
+
+    stats.telegramRetries = (stats.telegramRetries || 0) + 1;
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, retryAfter) * 1000 + 250));
+  }
 
   if (!response.ok || !data?.ok) {
     throw new Error(
@@ -7825,22 +7133,6 @@ async function fetchWithTimeout(url, options = {}) {
 
 function isCommand(text, command) {
   return new RegExp(`^\\/${command}(?:@\\w+)?(?:\\s|$)`, "i").test(text);
-}
-
-function isBindInfoCommand(text) {
-  return (
-    isCommand(text, "info") ||
-    isCommand(text, "bind") ||
-    isCommand(text, "ulanish") ||
-    isCommand(text, "ulamalar") ||
-    isCommand(text, "ulanmalar")
-  );
-}
-
-function stripBindInfoCommand(text) {
-  return String(text || "")
-    .replace(/^\/(?:info|bind|ulanish|ulamalar|ulanmalar)(?:@\w+)?/i, "")
-    .trim();
 }
 
 function isFullInfoCommand(text) {
@@ -7943,11 +7235,6 @@ function getGroupCommandAddressing(text) {
     ![
       "check",
       "start",
-      "info",
-      "bind",
-      "ulanish",
-      "ulamalar",
-      "ulanmalar",
     ].includes(normalizedCommand)
   ) {
     return {
@@ -7959,11 +7246,6 @@ function getGroupCommandAddressing(text) {
   if (
     [
       "check",
-      "info",
-      "bind",
-      "ulanish",
-      "ulamalar",
-      "ulanmalar",
     ].includes(normalizedCommand) &&
     !username
   ) {
@@ -8197,12 +7479,6 @@ function isProfileAddPromptReply(message = {}) {
   return /User ID/i.test(replyText) && /Zone\s*\/?\s*Server ID/i.test(replyText);
 }
 
-function isBindInfoPromptReply(message = {}) {
-  const replyText = String(message.reply_to_message?.text || "");
-
-  return /Ulanmalar/i.test(replyText) && /Account ID/i.test(replyText);
-}
-
 function isFullInfoPromptReply(message = {}) {
   const replyText = String(message.reply_to_message?.text || "");
 
@@ -8299,213 +7575,6 @@ function safeJsonParse(value) {
   }
 }
 
-function pickFirstValue(source = {}, keys = []) {
-  if (!source || typeof source !== "object") {
-    return null;
-  }
-
-  for (const key of keys) {
-    if (Object.hasOwn(source, key)) {
-      return normalizeBindValue(source[key]);
-    }
-  }
-
-  const loweredKeys = Object.keys(source).reduce((map, key) => {
-    map.set(key.toLowerCase().replace(/[\s_-]+/g, ""), key);
-    return map;
-  }, new Map());
-
-  for (const key of keys) {
-    const normalizedKey = String(key).toLowerCase().replace(/[\s_-]+/g, "");
-    const actualKey = loweredKeys.get(normalizedKey);
-
-    if (actualKey) {
-      return normalizeBindValue(source[actualKey]);
-    }
-  }
-
-  return null;
-}
-
-function normalizeBindValue(value) {
-  if (value === undefined || value === null) {
-    return null;
-  }
-
-  if (typeof value === "boolean") {
-    return value;
-  }
-
-  if (Array.isArray(value)) {
-    const item = value.find((entry) => !isEmptyBindValue(entry));
-
-    return normalizeBindValue(item);
-  }
-
-  if (typeof value === "object") {
-    return normalizeBindValue(
-      value.email ??
-        value.mail ??
-        value.account_name ??
-        value.accountName ??
-        value.username ??
-        value.userName ??
-        value.nickname ??
-        value.name ??
-        value.id ??
-        value.uid ??
-        value.open_id ??
-        value.openId ??
-        value.count ??
-        value.total ??
-        value.value ??
-        value.data ??
-        value.bound ??
-        value.linked ??
-        value.connected ??
-        value.status ??
-        value.bind_status ??
-        value.bindStatus ??
-        value.is_bound ??
-        value.isBound ??
-        value.is_linked ??
-        value.isLinked ??
-        value.is_connected ??
-        value.isConnected ??
-        null
-    );
-  }
-
-  return String(value).trim();
-}
-
-function isEmptyBindValue(value) {
-  if (value === undefined || value === null || value === false || value === 0) {
-    return true;
-  }
-
-  const text = String(value).trim().toLowerCase();
-
-  return (
-    !text ||
-    [
-      "0",
-      "empty",
-      "empty.",
-      "null",
-      "none",
-      "false",
-      "-",
-      "no",
-      "not linked",
-      "not_linked",
-      "not bound",
-      "not_bound",
-      "not bind",
-      "unlinked",
-      "unbound",
-      "disconnected",
-      "tidak ada",
-      "tidak terhubung",
-      "belum bind",
-      "belum linked",
-      "kosong",
-      "yo‘q",
-      "yo'q",
-    ].includes(text)
-  );
-}
-
-function formatBindValue(value) {
-  if (isEmptyBindValue(value)) {
-    return "empty.";
-  }
-
-  if (value === true) {
-    return "linked.";
-  }
-
-  const text = sanitizeTelegramText(String(value)).trim();
-
-  if (!text) {
-    return "empty.";
-  }
-
-  if (["1", "true", "yes", "linked", "bound", "connected"].includes(text.toLowerCase())) {
-    return "linked.";
-  }
-
-  return text;
-}
-
-function formatDeviceLoginCount(value) {
-  if (isEmptyBindValue(value)) {
-    return "0";
-  }
-
-  if (value === true) {
-    return "1";
-  }
-
-  const number = Number(value);
-
-  if (Number.isFinite(number) && number >= 0) {
-    return String(Math.trunc(number));
-  }
-
-  return String(value);
-}
-
-function getDeviceLoginResultLines(deviceLogin = {}) {
-  const total = formatDeviceLoginTotal(deviceLogin);
-
-  return [
-    "",
-    "📱 <b>Device Login</b>",
-    `🤖 <b>Android:</b> ${escapeHtml(formatDeviceLoginCount(deviceLogin.android))}`,
-    `🍎 <b>iOS:</b> ${escapeHtml(formatDeviceLoginCount(deviceLogin.ios))}`,
-    total ? `📊 <b>Jami:</b> ${escapeHtml(total)}` : "",
-  ];
-}
-
-function formatDeviceLoginTotal(deviceLogin = {}) {
-  const counts = [deviceLogin.android, deviceLogin.ios].map(getDeviceLoginCountNumber);
-
-  if (counts.some((count) => count === null)) {
-    return "";
-  }
-
-  return String(counts.reduce((total, count) => total + count, 0));
-}
-
-function getDeviceLoginCountNumber(value) {
-  if (isEmptyBindValue(value)) {
-    return 0;
-  }
-
-  if (value === true) {
-    return 1;
-  }
-
-  const number = Number(value);
-
-  if (Number.isFinite(number) && number >= 0) {
-    return Math.trunc(number);
-  }
-
-  return null;
-}
-
-function hasDeviceLoginData(deviceLogin = {}) {
-  return [deviceLogin.android, deviceLogin.ios].some((value) => {
-    if (value === undefined || value === null) {
-      return false;
-    }
-
-    return String(value).trim() !== "";
-  });
-}
-
 function escapeHtml(value) {
   return sanitizeTelegramText(value || "")
     .replace(/&/g, "&amp;")
@@ -8540,16 +7609,6 @@ function formatMonth(value) {
 
 function cleanEnv(value) {
   return typeof value === "string" ? value.trim() : "";
-}
-
-function isFalseyEnv(value) {
-  return /^(?:0|false|no|off)$/i.test(cleanEnv(value));
-}
-
-function normalizeHttpMethod(value) {
-  const method = cleanEnv(value).toUpperCase();
-
-  return method === "POST" ? "POST" : "GET";
 }
 
 function normalizeSecretEnv(value) {
@@ -9503,9 +8562,6 @@ function getAccountOwnerNotifyActionLabel(action, lang) {
   if (action === FEATURE_ACTIONS.FULL_INFO) {
     return t("account_owner_notify_action_full_info", lang);
   }
-  if (action === FEATURE_ACTIONS.BIND_INFO) {
-    return t("account_owner_notify_action_bind_info", lang);
-  }
   return t("account_owner_notify_action_check", lang);
 }
 
@@ -9734,13 +8790,6 @@ function sanitizeOptionalTelegramUsername(value) {
   return /^[A-Za-z0-9_]{5,32}$/.test(username) ? username : "";
 }
 
-function isZiteBindInfoProvider() {
-  return (
-    MLBB_BIND_INFO_PROVIDER === "zite" ||
-    /^https?:\/\/(?:www\.)?zite\.lol\b/i.test(MLBB_BIND_INFO_API_URL)
-  );
-}
-
 function createBroadcastId() {
   return crypto.randomBytes(8).toString("hex");
 }
@@ -9955,13 +9004,13 @@ module.exports.categorizeBroadcastSendError = categorizeBroadcastSendError;
 module.exports.sendBroadcastReport = sendBroadcastReport;
 module.exports.getBroadcastChatIds = getBroadcastChatIds;
 module.exports.enrichPremiumEmojis = enrichPremiumEmojis;
+module.exports.runLongTask = runLongTask;
 module.exports.__private = {
   recordError,
   buildMlCodeMode,
   buildMyProfileKeyboard,
   getMlAccountSummaryText,
   parseMlCodeMode,
-  buildBindInfoRequest,
   broadcastMessage,
   buildFullInfoTelegraphContent,
   buildReadableSquad,
@@ -9982,8 +9031,6 @@ module.exports.__private = {
   getAdminFeedbackText,
   getErrorsText,
   getFailedLookupText,
-  getBindInfoWaitText,
-  getBindInfoResultText,
   getResultText,
   getStatsText,
   getStatsTextAsync,
@@ -10035,9 +9082,7 @@ module.exports.__private = {
   isValidWebhookSecret,
   isAdmin,
   isKeyboardButton,
-  lookupMlbbBindInfo,
   normalizeLookupResponse,
-  normalizeBindInfoResponse,
   parseIdList,
   parseAdvancedRanges,
   parseMlbbInput,

@@ -6,17 +6,16 @@ import {
   normalizeBroadcastJob,
   runBroadcastSlice,
 } from "./broadcast-core.mjs";
-import { createInternalRequest, jsonResponse, runVercelHandler } from "./worker-runtime.mjs";
+import { jsonResponse } from "./worker-runtime.mjs";
 import {
-  BIND_RUNNER_NAME_PREFIX,
-  BIND_SHARD_COUNT,
-  BIND_TASK_TTL_MS,
   BROADCAST_RUNNER_NAME,
-  getBindRunnerName,
+  getTaskRunnerName,
   getModeRunnerName,
   getModeTtlMs,
   MODE_RUNNER_NAME_PREFIX,
   MODE_TTL_MS,
+  TASK_RUNNER_NAME_PREFIX,
+  TASK_TTL_MS,
 } from "./runner-routing.mjs";
 import { MONITOR_RUNNER_NAME, MONITOR_STATE_KEY, runWebhookMonitor } from "./webhook-monitor.mjs";
 import { flushHealthCounters } from "./health-counters.mjs";
@@ -31,23 +30,23 @@ import {
   mergeCounters,
 } from "./health-report.mjs";
 
-const BIND_TASK_KEY = "bind:tasks";
+const TASK_KEY = "long:tasks";
 const BROADCAST_JOB_KEY = "broadcast:job";
 const BROADCAST_JOB_TTL_MS = 60 * 60 * 1000;
-const BIND_REARM_DELAY_MS = 50;
-const MAX_BIND_TASKS_PER_OBJECT = 20;
+const TASK_REARM_DELAY_MS = 50;
+const MAX_TASKS_PER_OBJECT = 20;
 const MAX_BROADCAST_JOB_BYTES = 1_500_000;
 const MODE_KEY = "mode:user";
 const MANUAL_REPORT_KEY = "health:last-manual";
 const MANUAL_REPORT_COOLDOWN_MS = 30 * 1000;
 
 export {
-  BIND_RUNNER_NAME_PREFIX,
   BROADCAST_RUNNER_NAME,
-  getBindRunnerName,
+  getTaskRunnerName,
   getModeRunnerName,
   MODE_RUNNER_NAME_PREFIX,
   MODE_TTL_MS,
+  TASK_RUNNER_NAME_PREFIX,
 };
 
 function trimBroadcastJobToStorageLimit(job) {
@@ -88,7 +87,7 @@ export class AsyncRunner {
       return "monitor";
     }
 
-    return "bind";
+    return "task";
   }
 
   // DO stub'ga `stub.fetch("https://...")` deb chaqirish mumkin — shuning uchun
@@ -129,8 +128,8 @@ export class AsyncRunner {
       return this.handleBroadcastStart(body);
     }
 
-    if (url.pathname === "/bind") {
-      return this.handleBindSubmit(body);
+    if (url.pathname === "/task") {
+      return this.handleTaskSubmit(body);
     }
 
     if (url.pathname === "/mode") {
@@ -319,38 +318,43 @@ export class AsyncRunner {
       });
     }
 
-    const tasks = await this.readBindTasks();
+    const tasks = await this.readTasks();
 
     return jsonResponse({
       ok: true,
       kind: this.kind,
       name: this.state?.id?.name || null,
       envProbe,
-      pendingBindTasks: tasks.length,
+      pendingTasks: tasks.length,
     });
   }
 
-  async handleBindSubmit(body = {}) {
-    const update = body?.update || body;
+  // Uzoq ish (bot.js deferLongTask) — navbatga qo'yiladi, alarm bajaradi.
+  async handleTaskSubmit(body = {}) {
+    const task = body?.task;
 
-    if (!update || typeof update !== "object") {
-      return jsonResponse({ ok: false, error: "Invalid update" }, 400);
+    if (this.kind !== "task") {
+      return jsonResponse({ ok: false, error: "Not a task runner" }, 400);
     }
 
-    const tasks = await this.readBindTasks();
+    if (!task || typeof task !== "object" || !task.kind || !task.chatId) {
+      return jsonResponse({ ok: false, error: "Invalid task" }, 400);
+    }
 
-    if (tasks.length >= MAX_BIND_TASKS_PER_OBJECT) {
+    const tasks = await this.readTasks();
+
+    if (tasks.length >= MAX_TASKS_PER_OBJECT) {
       return jsonResponse({ ok: false, error: "Runner busy" }, 429);
     }
 
-    const taskId = String(update.update_id ?? `${Date.now()}:${tasks.length}`);
+    const taskId = task.updateId != null ? `${task.kind}:${task.updateId}` : `${task.kind}:${Date.now()}:${tasks.length}`;
 
-    if (tasks.some((task) => task.id === taskId)) {
+    if (tasks.some((entry) => entry.id === taskId)) {
       return jsonResponse({ ok: true, duplicate: true });
     }
 
-    tasks.push({ id: taskId, at: Date.now(), update });
-    await this.state.storage.put(BIND_TASK_KEY, tasks);
+    tasks.push({ id: taskId, at: Date.now(), task });
+    await this.state.storage.put(TASK_KEY, tasks);
     await this.state.storage.setAlarm(Date.now());
 
     return jsonResponse({ ok: true, queued: true, taskId });
@@ -408,8 +412,8 @@ export class AsyncRunner {
     return jsonResponse({ ok: true, queued: true, total: stored.total });
   }
 
-  async readBindTasks() {
-    const stored = await this.state.storage.get(BIND_TASK_KEY);
+  async readTasks() {
+    const stored = await this.state.storage.get(TASK_KEY);
 
     if (!Array.isArray(stored)) {
       return [];
@@ -417,7 +421,7 @@ export class AsyncRunner {
 
     const now = Date.now();
 
-    return stored.filter((task) => now - Number(task?.at || 0) < BIND_TASK_TTL_MS);
+    return stored.filter((task) => now - Number(task?.at || 0) < TASK_TTL_MS);
   }
 
   async alarm() {
@@ -431,7 +435,7 @@ export class AsyncRunner {
         return;
       }
 
-      await this.drainBind();
+      await this.drainTasks();
     } catch (error) {
       // Alarm faqat 6 marta qayta uriniladi — keyingi alarmni o'zimiz
       // qo'yib qo'yamiz, aks holda zanjir butunlay to'xtab qoladi.
@@ -445,24 +449,26 @@ export class AsyncRunner {
     }
   }
 
-  async drainBind() {
-    const tasks = await this.readBindTasks();
-    const task = tasks.shift();
+  // Bitta alarm — bitta ish (ko'pi bilan ~90 s); keyingisi uchun alarm qayta qo'yiladi.
+  // Ish storage'dan bajarilishidan OLDIN olinadi: yiqilsa ham qayta bajarilmaydi
+  // (pul/limit ikki marta ketmasin).
+  async drainTasks() {
+    const tasks = await this.readTasks();
+    const entry = tasks.shift();
+    await this.state.storage.put(TASK_KEY, tasks);
 
-    await this.state.storage.put(BIND_TASK_KEY, tasks);
-
-    if (task?.update) {
+    if (entry?.task) {
       try {
-        await runVercelHandler(createInternalRequest(task.update, this.env), this.env, this.state);
+        await botHandler.runLongTask(entry.task, { ctx: this.state });
       } catch (error) {
-        console.error("[ASYNC_RUNNER_BIND_ERROR]", error);
+        console.error("[ASYNC_RUNNER_TASK_ERROR]", error);
       }
 
       await flushHealthCounters(this.env);
     }
 
     if (tasks.length > 0) {
-      await this.state.storage.setAlarm(Date.now() + BIND_REARM_DELAY_MS);
+      await this.state.storage.setAlarm(Date.now() + TASK_REARM_DELAY_MS);
     }
   }
 

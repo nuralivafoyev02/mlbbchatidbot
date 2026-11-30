@@ -299,47 +299,66 @@ test("mergeBroadcastJob accumulates counters and keeps the cursor", async () => 
   assert.deepEqual(second.chatIds, []);
 });
 
-test("bind runner names are deterministic and spread over shards", async () => {
-  const { getBindRunnerName } = await import(runnerUrl);
+test("task runner names are deterministic and spread over shards", async () => {
+  const { getTaskRunnerName } = await import(runnerUrl);
 
-  assert.equal(getBindRunnerName(7041), getBindRunnerName(7041));
-  assert.match(getBindRunnerName(7041), /^bind:\d{1,2}$/);
+  assert.equal(getTaskRunnerName(7041), getTaskRunnerName(7041));
+  assert.match(getTaskRunnerName(7041), /^task:\d{1,2}$/);
 
   const shards = new Set();
 
   for (let index = 0; index < 500; index += 1) {
-    shards.add(getBindRunnerName(7000 + index));
+    shards.add(getTaskRunnerName(7000 + index));
   }
 
-  assert.ok(shards.size > 10, `expected spread across shards, got ${shards.size}`);
+  assert.ok(shards.size > 20, `expected spread across shards, got ${shards.size}`);
 });
 
-test("async runner: /bind stores the update and arms an alarm", async () => {
+test("async runner: /task queues a long task once and the alarm runs it via runLongTask", async () => {
   const { AsyncRunner } = await import(runnerUrl);
-  const state = createFakeState("bind:3");
+  const state = createFakeState("task:3");
   const runner = new AsyncRunner(state, { TELEGRAM_BOT_TOKEN: "123456:test-token" });
-  const response = await runner.fetch(
-    new Request("https://async-runner.internal/bind", {
+  const task = { kind: "full_info", chatId: 7041, input: "1289050 10050", user: { id: 7041 }, updateId: 9001 };
+  const submit = () => runner.fetch(
+    new Request("https://async-runner.internal/task", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ update: { update_id: 9001, message: { text: "hi" } } }),
+      body: JSON.stringify({ task }),
     })
   );
-  const body = await response.json();
 
+  const body = await (await submit()).json();
   assert.equal(body.queued, true);
   assert.equal(state.alarms.length, 1);
+  assert.equal((await (await submit()).json()).duplicate, true, "same update_id is queued once");
+  assert.equal(state.storage.dump().get("long:tasks").length, 1);
 
-  const duplicate = await runner.fetch(
-    new Request("https://async-runner.internal/bind", {
+  const ran = [];
+  const original = botHandler.runLongTask;
+  botHandler.runLongTask = async (entry, options) => { ran.push({ entry, hasCtx: Boolean(options?.ctx) }); return { ok: true }; };
+  try {
+    await runner.alarm();
+  } finally {
+    botHandler.runLongTask = original;
+  }
+
+  assert.equal(ran.length, 1);
+  assert.equal(ran[0].entry.kind, "full_info");
+  assert.equal(ran[0].hasCtx, true);
+  assert.equal(state.storage.dump().get("long:tasks").length, 0, "task is removed before it runs");
+});
+
+test("async runner: /task is rejected by non-task runners", async () => {
+  const { AsyncRunner } = await import(runnerUrl);
+  const runner = new AsyncRunner(createFakeState("broadcast"), {});
+  const response = await runner.fetch(
+    new Request("https://async-runner.internal/task", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ update: { update_id: 9001, message: { text: "hi" } } }),
+      body: JSON.stringify({ task: { kind: "full_info", chatId: 1, user: { id: 1 } } }),
     })
   );
-
-  assert.equal((await duplicate.json()).duplicate, true);
-  assert.equal(state.storage.dump().get("bind:tasks").length, 1);
+  assert.equal(response.status, 400);
 });
 
 test("async runner: broadcast start, slicing and final report", async () => {
@@ -453,152 +472,6 @@ test("async runner: reports an empty audience instead of looping", async () => {
     assert.equal(reports[0].result.total, 0);
   } finally {
     Object.assign(botHandler, originals);
-  }
-});
-
-test("worker prefers the Async Runner over the bind-info queue", async () => {
-  const originalFetch = global.fetch;
-  const queued = [];
-  const runner = createRunnerStub();
-  const worker = await import(`${workerUrl}?test=${Date.now()}-runner`);
-
-  global.fetch = async () => telegramOk();
-
-  try {
-    const response = await worker.default.fetch(
-      new Request("https://example.test/api/bot", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-telegram-bot-api-secret-token": "test-secret",
-        },
-        body: JSON.stringify({
-          update_id: 7777,
-          message: {
-            chat: { id: 7041, type: "private" },
-            from: { id: 7041, first_name: "Ali" },
-            text: "/info 1006613098 13019",
-          },
-        }),
-      }),
-      {
-        TELEGRAM_BOT_TOKEN: "123456:test-token",
-        TELEGRAM_WEBHOOK_SECRET: "test-secret",
-        ASYNC_RUNNER: runner.namespace,
-        BIND_INFO_QUEUE: {
-          async send(payload) {
-            queued.push(payload);
-          },
-        },
-      },
-      { waitUntil() {} }
-    );
-
-    assert.equal((await response.json()).queued, true);
-    assert.equal(queued.length, 0, "queue must stay untouched when the runner is available");
-    assert.equal(runner.submitted.length, 1);
-    assert.match(runner.submitted[0].url, /\/bind$/);
-    assert.equal(runner.submitted[0].body.update.__skip_bind_wait, true);
-  } finally {
-    global.fetch = originalFetch;
-  }
-});
-
-test("worker falls back to the queue when the runner is unavailable", async () => {
-  const originalFetch = global.fetch;
-  const queued = [];
-  const worker = await import(`${workerUrl}?test=${Date.now()}-fallback`);
-
-  global.fetch = async () => telegramOk();
-
-  try {
-    const response = await worker.default.fetch(
-      new Request("https://example.test/api/bot", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-telegram-bot-api-secret-token": "test-secret",
-        },
-        body: JSON.stringify({
-          update_id: 7778,
-          message: {
-            chat: { id: 7041, type: "private" },
-            from: { id: 7041, first_name: "Ali" },
-            text: "/info 1006613098 13019",
-          },
-        }),
-      }),
-      {
-        TELEGRAM_BOT_TOKEN: "123456:test-token",
-        TELEGRAM_WEBHOOK_SECRET: "test-secret",
-        BIND_INFO_QUEUE: {
-          async send(payload) {
-            queued.push(payload);
-          },
-        },
-      },
-      { waitUntil() {} }
-    );
-
-    assert.equal((await response.json()).queued, true);
-    assert.equal(queued.length, 1);
-  } finally {
-    global.fetch = originalFetch;
-  }
-});
-
-test("worker falls back to the queue when the runner rejects the task", async () => {
-  const originalFetch = global.fetch;
-  const queued = [];
-  const worker = await import(`${workerUrl}?test=${Date.now()}-reject`);
-
-  global.fetch = async () => telegramOk();
-
-  try {
-    const response = await worker.default.fetch(
-      new Request("https://example.test/api/bot", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-telegram-bot-api-secret-token": "test-secret",
-        },
-        body: JSON.stringify({
-          update_id: 7779,
-          message: {
-            chat: { id: 7041, type: "private" },
-            from: { id: 7041, first_name: "Ali" },
-            text: "/info 1006613098 13019",
-          },
-        }),
-      }),
-      {
-        TELEGRAM_BOT_TOKEN: "123456:test-token",
-        TELEGRAM_WEBHOOK_SECRET: "test-secret",
-        ASYNC_RUNNER: {
-          idFromName(name) {
-            return { name };
-          },
-          get() {
-            return {
-              async fetch() {
-                return new Response(JSON.stringify({ ok: false }), { status: 429 });
-              },
-            };
-          },
-        },
-        BIND_INFO_QUEUE: {
-          async send(payload) {
-            queued.push(payload);
-          },
-        },
-      },
-      { waitUntil() {} }
-    );
-
-    assert.equal((await response.json()).queued, true);
-    assert.equal(queued.length, 1, "a busy runner must not silently drop the task");
-  } finally {
-    global.fetch = originalFetch;
   }
 });
 

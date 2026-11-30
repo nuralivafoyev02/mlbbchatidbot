@@ -357,7 +357,7 @@ async function handleGetUsers(req, res, body) {
 
   try {
     const params = new URLSearchParams();
-    params.set("select", "user_id,chat_id,username,first_name,last_name,full_info_quota,reset_pw_quota,bind_info_checks_today,last_bind_info_check_date,updates_count,first_seen_at,last_seen_at");
+    params.set("select", "user_id,chat_id,username,first_name,last_name,full_info_quota,reset_pw_quota,updates_count,first_seen_at,last_seen_at");
     params.set("order", "last_seen_at.desc.nullslast");
     params.set("limit", String(USERS_PAGE_SIZE));
     params.set("offset", String(offset));
@@ -392,7 +392,7 @@ async function handleSearchUsers(req, res, body) {
 
   try {
     const params = new URLSearchParams();
-    params.set("select", "user_id,chat_id,username,first_name,last_name,full_info_quota,reset_pw_quota,bind_info_checks_today,last_bind_info_check_date,updates_count,first_seen_at,last_seen_at");
+    params.set("select", "user_id,chat_id,username,first_name,last_name,full_info_quota,reset_pw_quota,updates_count,first_seen_at,last_seen_at");
     params.set("order", "last_seen_at.desc.nullslast");
     params.set("limit", "50");
 
@@ -432,7 +432,7 @@ async function handleGetUser(req, res, body) {
 
   try {
     const data = await supabaseRequest(
-      `/bot_users?user_id=eq.${encodeURIComponent(userId)}&select=user_id,chat_id,username,first_name,last_name,full_info_quota,reset_pw_quota,bind_info_checks_today,last_bind_info_check_date,updates_count,first_seen_at,last_seen_at,phone_number&limit=1`
+      `/bot_users?user_id=eq.${encodeURIComponent(userId)}&select=user_id,chat_id,username,first_name,last_name,full_info_quota,reset_pw_quota,updates_count,first_seen_at,last_seen_at,phone_number&limit=1`
     );
 
     if (!Array.isArray(data) || data.length === 0) {
@@ -853,7 +853,7 @@ async function handleGetUserActions(req, res, body) {
 async function handleCheckApiStatus(req, res) {
   if (!(await requireAuth(req, res))) return;
 
-  const status = { supabase: false, telegram: false, fullInfoApi: false, bindInfoApi: false };
+  const status = { supabase: false, telegram: false, fullInfoApi: false };
 
   // Check Supabase
   try {
@@ -887,19 +887,6 @@ async function handleCheckApiStatus(req, res) {
   } catch (e) {
     status.fullInfoApiUrl = fullInfoApiUrl;
     status.fullInfoApiError = String(e.message || "").slice(0, 100);
-  }
-
-  // Check Bind Info API
-  const bindInfoApiUrl = process.env.MLBB_BIND_INFO_API_URL || "";
-  if (bindInfoApiUrl) {
-    try {
-      const resp = await fetchWithTimeout(bindInfoApiUrl, { timeoutMs: 5000 });
-      status.bindInfoApi = resp.ok || resp.status < 500;
-      status.bindInfoApiUrl = bindInfoApiUrl;
-    } catch (e) {
-      status.bindInfoApiUrl = bindInfoApiUrl;
-      status.bindInfoApiError = String(e.message || "").slice(0, 100);
-    }
   }
 
   return json(res, 200, { ok: true, data: status });

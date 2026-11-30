@@ -1,5 +1,5 @@
 import botHandler from "./api/bot.js";
-import { getModeRunnerName, getModeTtlMs } from "./runner-routing.mjs";
+import { getModeRunnerName, getModeTtlMs, getTaskRunnerName } from "./runner-routing.mjs";
 
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -222,17 +222,45 @@ export function createInternalRequest(body, env) {
       "x-telegram-bot-api-secret-token": String(env?.TELEGRAM_WEBHOOK_SECRET || ""),
     },
     query: {},
-    body: {
-      ...body,
-      __skip_bind_wait: true,
+    body,
+  };
+}
+
+// Uzoq ishni (to'liq ma'lumot, parolni tiklash) AsyncRunner'ga topshiradi.
+// true — qabul qilindi; false — bot ishni joyida bajaradi.
+export function createLongTaskRunner(env = {}) {
+  const namespace = env?.ASYNC_RUNNER;
+
+  if (!namespace || typeof namespace.idFromName !== "function") {
+    return null;
+  }
+
+  return {
+    async submit(task) {
+      const stub = namespace.get(namespace.idFromName(getTaskRunnerName(task?.chatId)));
+      const response = await stub.fetch("https://async-runner.internal/task", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ task }),
+      });
+
+      if (!response.ok) {
+        console.error("[LONG_TASK_RUNNER_REJECTED]", response.status, await response.text());
+        return false;
+      }
+
+      return true;
     },
   };
 }
 
-export async function runVercelHandler(req, env = {}, ctx = null) {
+export async function runVercelHandler(req, env = {}, ctx = null, options = {}) {
   const res = createVercelResponse();
 
-  await botHandler(req, res, env, ctx, { userModeStore: createUserModeStore(env) });
+  await botHandler(req, res, env, ctx, {
+    userModeStore: createUserModeStore(env),
+    longTaskRunner: options.longTasks === false ? null : createLongTaskRunner(env),
+  });
 
   return res.toResponse();
 }

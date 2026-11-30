@@ -1,28 +1,23 @@
-import handler, { enrichPremiumEmojis } from "./api/bot.js";
+import handler from "./api/bot.js";
 import {
   getBroadcastTuning,
   mergeBroadcastJob,
   normalizeBroadcastJob,
   runBroadcastSlice,
 } from "./broadcast-core.mjs";
-import { AsyncRunner, getBindRunnerName } from "./async-runner.mjs";
+import { AsyncRunner } from "./async-runner.mjs";
 import { MONITOR_CRON, MONITOR_RUNNER_NAME } from "./webhook-monitor.mjs";
 import { runApiTokenReminders } from "./api-token-reminders.mjs";
 import { flushHealthCounters } from "./health-counters.mjs";
 import { handlePublicApi, isPublicApiPath } from "./public-api.mjs";
 import {
-  createInternalRequest,
   createVercelRequest,
-  getChatId,
-  getTelegramTimeoutMs,
   isAuthorizedWebhook,
   jsonResponse,
   parseRequestBody,
   runVercelHandler,
-  safeJson,
 } from "./worker-runtime.mjs";
 
-const BIND_INFO_COMMAND_RE = /^\/(?:info|bind|ulanish|ulamalar|ulanmalar)(?:@\w+)?(?:\s|$)/i;
 const STATISTICS_COMMAND_RE = /^\/statistics(?:@(\w+))?(?:\s|$)/i;
 const BROADCAST_QUEUE_NAME = "mlbbchatidbot-broadcast";
 const RUNNER_BASE_URL = "https://async-runner.internal";
@@ -44,16 +39,6 @@ export default {
       ctx?.waitUntil?.(requestHealthReport(body.message, env));
 
       return jsonResponse({ ok: true });
-    }
-
-    if (shouldDeferBindInfoUpdate(body) && isAuthorizedWebhook(request, env)) {
-      const waitMessage = await sendBindInfoWaitMessage(body, env);
-      await dispatchBindInfoUpdate(body, env, ctx, waitMessage);
-
-      return jsonResponse({
-        ok: true,
-        queued: true,
-      });
     }
 
     const response = await runVercelHandler(req, env, ctx);
@@ -79,19 +64,13 @@ export default {
       return;
     }
 
+    // Boshqa navbatlar ishlatilmaydi — xabarlar shunchaki tasdiqlanadi.
     for (const message of batch.messages) {
-      try {
-        await runVercelHandler(createInternalRequest(message.body, env), env);
-      } catch (error) {
-        console.error("[QUEUE_BIND_INFO_ERROR]", error);
-      }
-
+      console.error("[QUEUE_UNKNOWN]", batch.queue);
       if (typeof message.ack === "function") {
         message.ack();
       }
     }
-
-    await flushHealthCounters(env);
   },
 
   async scheduled(event, env, ctx) {
@@ -267,152 +246,3 @@ async function sendBroadcastReportSafe(adminChatId, result) {
   }
 }
 
-function shouldDeferBindInfoUpdate(update) {
-  const message =
-    update?.message ||
-    update?.edited_message ||
-    update?.channel_post ||
-    update?.edited_channel_post ||
-    null;
-  const text = String(message?.text || "").trim();
-
-  if (!text) {
-    return false;
-  }
-
-  if (
-    message?.chat?.type &&
-    !["private", "group", "supergroup"].includes(message.chat.type)
-  ) {
-    return false;
-  }
-
-  if (
-    BIND_INFO_COMMAND_RE.test(text) && hasMlbbIdPair(text)
-  ) {
-    return true;
-  }
-
-  return isBindInfoPromptReply(message) && hasMlbbIdPair(text);
-}
-
-function buildQueuedBindInfoUpdate(update, waitMessage = null) {
-  const queuedUpdate = {
-    ...update,
-    __skip_bind_wait: true,
-  };
-
-  if (waitMessage?.chatId && waitMessage?.messageId) {
-    queuedUpdate.__bind_wait_message = {
-      chatId: waitMessage.chatId,
-      messageId: waitMessage.messageId,
-    };
-  }
-
-  return queuedUpdate;
-}
-
-function getBindRunnerStub(env, update) {
-  const namespace = env?.ASYNC_RUNNER;
-
-  if (!namespace || typeof namespace.idFromName !== "function") {
-    return null;
-  }
-
-  try {
-    return namespace.get(namespace.idFromName(getBindRunnerName(getChatId(update))));
-  } catch (error) {
-    console.error("[BIND_RUNNER_ID_ERROR]", error);
-    return null;
-  }
-}
-
-async function dispatchBindInfoUpdate(update, env, ctx, waitMessage = null) {
-  const queuedUpdate = buildQueuedBindInfoUpdate(update, waitMessage);
-  const stub = getBindRunnerStub(env, update);
-
-  if (stub) {
-    try {
-      const response = await stub.fetch(`${RUNNER_BASE_URL}/bind`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ update: queuedUpdate }),
-      });
-
-      if (response.ok) {
-        return;
-      }
-
-      throw new Error(`AsyncRunner rejected bind task: ${response.status}`);
-    } catch (error) {
-      console.error("[BIND_RUNNER_SUBMIT_ERROR]", error);
-    }
-  }
-
-  if (env?.BIND_INFO_QUEUE?.send) {
-    try {
-      await env.BIND_INFO_QUEUE.send(queuedUpdate);
-      return;
-    } catch (error) {
-      console.error("[BIND_INFO_QUEUE_SUBMIT_ERROR]", error);
-    }
-  }
-
-  ctx?.waitUntil?.(runVercelHandler(createInternalRequest(queuedUpdate, env), env, ctx));
-}
-
-async function sendBindInfoWaitMessage(update, env) {
-  const chatId = getChatId(update);
-
-  if (!chatId || !env?.TELEGRAM_BOT_TOKEN) {
-    return;
-  }
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), getTelegramTimeoutMs(env));
-
-  try {
-    const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: enrichPremiumEmojis([
-          "🙏 <b>Ulanmalar tekshirilmoqda...</b>",
-          "",
-          "Iltimos, kutib turing. Bu biroz vaqt olishi mumkin.",
-        ].join("\n")),
-        parse_mode: "HTML",
-        disable_web_page_preview: true,
-      }),
-      signal: controller.signal,
-    });
-    const data = await safeJson(response);
-    const messageId = data?.result?.message_id;
-
-    if (messageId) {
-      return {
-        chatId,
-        messageId,
-      };
-    }
-  } catch (error) {
-    console.error("[QUEUE_WAIT_MESSAGE_ERROR]", error);
-  } finally {
-    clearTimeout(timeout);
-  }
-
-  return null;
-}
-
-function isBindInfoPromptReply(message = {}) {
-  const replyText = String(message.reply_to_message?.text || "");
-
-  return /Ulanmalar/i.test(replyText) && /Account ID/i.test(replyText);
-}
-
-function hasMlbbIdPair(text) {
-  return /\d{4,20}\D+\d{1,10}/.test(String(text || ""));
-}

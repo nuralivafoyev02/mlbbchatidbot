@@ -4614,7 +4614,6 @@
 
       var ACTIVE_ACTION_LABELS = {
         server_check: "🔎 Server tekshiruv",
-        bind_info: "🔗 Ulanmalar",
         full_info: "📋 To'liq ma'lumot",
         reset_pw: "🔐 Parolni tiklash",
         start: "🚀 /start",
@@ -4743,7 +4742,6 @@
           html += makeStatusRow(d.supabase, "Supabase", d.supabaseError || (d.supabase ? "Ulandi" : "Ulanmagan"));
           html += makeStatusRow(d.telegram, "Telegram Bot", d.telegramError || (d.botUsername ? "@" + d.botUsername : (d.telegram ? "Ulandi" : "Ulanmagan")));
           html += makeStatusRow(d.fullInfoApi, "Full Info API", d.fullInfoApiError || d.fullInfoApiUrl || "Tekshirilmoqda");
-          html += makeStatusRow(d.bindInfoApi, "Bind Info API", d.bindInfoApiError || d.bindInfoApiUrl || "Sozlanmagan");
           list.innerHTML = html;
         });
       }

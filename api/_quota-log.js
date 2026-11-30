@@ -6,7 +6,7 @@
 // Yozish xatosi asosiy ishni to'xtatmasligi kerak — chaqiruvchi catch qiladi.
 // ---------------------------------------------------------------------------
 
-const QUOTA_KINDS = Object.freeze(["full_info", "reset_pw", "bind_info"]);
+const QUOTA_KINDS = Object.freeze(["full_info", "reset_pw"]);
 const QUOTA_SOURCES = Object.freeze(["use", "admin", "purchase"]);
 
 // "someone@gmail.com" -> "so•••@gmail.com" — tarixda pochta to'liq saqlanmaydi.

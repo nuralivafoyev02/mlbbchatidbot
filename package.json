@@ -4,7 +4,7 @@
   "private": true,
   "type": "commonjs",
   "scripts": {
-    "test": "node --test",
+    "test": "node --import ./tests/clean-env.mjs --test",
     "dev": "node dev/serve.js",
     "dev:cf": "npx wrangler dev",
     "dev:miniapp": "node dev/serve-miniapp.js",
