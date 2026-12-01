@@ -91,6 +91,9 @@ const MAIN_GROUP_ID =
   process.env.MAIN_GROUP_ID === undefined || process.env.MAIN_GROUP_ID === null
     ? "-1004434649076"
     : cleanEnv(process.env.MAIN_GROUP_ID);
+// Admin amallari jurnali: ADMIN_LOG_CHAT_ID, bo'lmasa MAIN_GROUP_ID (api/_admin-audit.js).
+const adminAudit = require("./_admin-audit.js");
+const ADMIN_AUDIT_CHAT_ID = adminAudit.resolveAuditChatId(process.env);
 const BROADCAST_USER_IDS = parseIdList(process.env.BROADCAST_USER_IDS);
 const BROADCAST_TTL_MS = 15 * 60 * 1000;
 const ASYNC_RUNNER_BASE_URL = "https://async-runner.internal";
@@ -1620,6 +1623,7 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
          return;
       }
       await setMandatoryChannel({ id: chat.id, title: chat.title, invite_link: inviteLink, username: chat.username, chatType: chat.type });
+      await postBotAdminAudit("bot_mandatory", { id: chat.id, title: chat.title, username: chat.username }, null, user, chatId);
       await safeDeleteMessage(chatId, callbackQuery.message?.message_id);
       await sendMessage(chatId, `✅ <b>${chat.title}</b> majburiy guruh etib belgilandi!`, mainKeyboard(user));
     } catch (err) {
@@ -3989,6 +3993,11 @@ async function handleLimitFullInfoCommand(chatId, user, input) {
       source: "admin",
       remaining: typeof result.remaining === "number" ? result.remaining : null,
     });
+    await postBotAdminAudit("bot_limit", {
+      kind: "full_info",
+      delta: amount,
+      remaining: typeof result.remaining === "number" ? result.remaining : null,
+    }, targetUserId, user, chatId);
 
     const absAmount = Math.abs(amount);
     const lines = [
@@ -4099,6 +4108,11 @@ async function handleLimitResetPwCommand(chatId, user, input) {
       source: "admin",
       remaining: typeof result.remaining === "number" ? result.remaining : null,
     });
+    await postBotAdminAudit("bot_limit", {
+      kind: "reset_pw",
+      delta: amount,
+      remaining: typeof result.remaining === "number" ? result.remaining : null,
+    }, targetUserId, user, chatId);
 
     const absAmount = Math.abs(amount);
     const lines = [
@@ -4906,6 +4920,7 @@ async function handleBroadcastConfirm(chatId, user, data, options = {}) {
   pending.status = "confirmed";
   await deletePendingBroadcast(broadcastId);
   await sendMessage(chatId, "📣 <b>Xabar yuborish boshlandi.</b>", mainKeyboard(user));
+  await postBotAdminAudit("bot_broadcast", {}, null, user, chatId);
 
   const broadcastBody = {
     id: broadcastId,
@@ -7027,6 +7042,34 @@ async function sendChatAction(chatId, action) {
     chat_id: chatId,
     action,
   });
+}
+
+// Admin amallari jurnali (api/_admin-audit.js) — bot buyruqlari orqali
+// qilingan o'zgarishlar ham guruhga boradi. Buyruq shu guruhning o'zida
+// yozilgan bo'lsa — takrorlamaymiz. Best effort: xato bot javobini to'xtatmaydi.
+async function postBotAdminAudit(action, body, targetUserId, actor, sourceChatId) {
+  try {
+    if (!ADMIN_AUDIT_CHAT_ID || String(sourceChatId) === ADMIN_AUDIT_CHAT_ID) return;
+    let target = null;
+    if (targetUserId && /^\d{1,20}$/.test(String(targetUserId))) {
+      target = { id: String(targetUserId) };
+      if (isSupabaseConfigured()) {
+        const rows = await supabaseRequest(`/bot_users?user_id=eq.${encodeURIComponent(String(targetUserId))}&select=username,first_name&limit=1`).catch(() => null);
+        if (Array.isArray(rows) && rows[0]) Object.assign(target, { username: rows[0].username || null, first_name: rows[0].first_name || null });
+      }
+    }
+    const entry = adminAudit.describeAdminAction(action, {
+      body,
+      target,
+      actor: actor && actor.id ? { id: String(actor.id), username: actor.username || null, first_name: actor.first_name || null, via: "bot" } : null,
+    });
+    if (!entry) return;
+    const button = entry.userId ? { inline_keyboard: [[{ text: "👤 Profilni ochish", url: `tg://user?id=${entry.userId}` }]] } : null;
+    if (await safeSendMessage(ADMIN_AUDIT_CHAT_ID, entry.text, button)) return;
+    if (button) await safeSendMessage(ADMIN_AUDIT_CHAT_ID, entry.text, null);
+  } catch (error) {
+    console.error("[BOT_ADMIN_AUDIT]", action, error?.message || error);
+  }
 }
 
 async function safeSendMessage(chatId, text, replyMarkup) {

@@ -3234,6 +3234,15 @@ test("/limit_fullinfo grants quota additively for admins, hidden for non-admins"
       "congratulation message must have premium emoji enrichment"
     );
 
+    // Admin amallari jurnali: guruhga "#admin #limit" (kim qildi — admin).
+    const auditMessage = telegramCalls.find(
+      (call) => call.method === "sendMessage" && String(call.payload.chat_id) === "-100999" && /#admin #limit/.test(call.payload.text)
+    );
+    assert.ok(auditMessage, "limit change must be logged to the group");
+    assert.match(auditMessage.payload.text, /\+10/);
+    assert.match(auditMessage.payload.text, /<code>123<\/code>/);
+    assert.match(auditMessage.payload.text, /Admin: Admin · bot/);
+
     // Admin: format xato — grant RPC chaqirilmaydi.
     rpcCalls.length = 0;
     const res2 = createRes();

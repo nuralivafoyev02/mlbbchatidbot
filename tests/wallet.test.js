@@ -391,9 +391,13 @@ test("wallet admin: requires login; refund / manual topup / adjust call the RPCs
     const refund = await call("wallet_refund", { order_id: "5", reason: "pochta <ochilmadi>", reverse: true }, cookie);
     assert.equal(refund.payload.data.status, "refunded");
     assert.deepEqual(rpcCalls.at(-1), { name: "wallet_refund_order", body: { p_order_id: "5", p_reason: "pochta <ochilmadi>", p_reverse_goods: true } });
-    assert.equal(telegram.at(-1).chat_id, "777");
-    assert.match(telegram.at(-1).text, /15 000 so'm/);
-    assert.match(telegram.at(-1).text, /pochta &lt;ochilmadi&gt;/);
+    const refundMsg = telegram.filter((m) => m.chat_id === "777").at(-1);
+    assert.match(refundMsg.text, /15 000 so'm/);
+    assert.match(refundMsg.text, /pochta &lt;ochilmadi&gt;/);
+    // Admin amallari jurnali: guruhga #admin #qaytarish.
+    const refundAudit = telegram.find((m) => /#admin #balans #qaytarish/.test(m.text || ""));
+    assert.ok(refundAudit, "qaytarish guruhga yozildi");
+    assert.match(refundAudit.text, /15 000 so'm/);
 
     const confirm = await call("wallet_topup_confirm", { id: "12", amount: "20 347" }, cookie);
     assert.equal(confirm.payload.data.status, "credited");
@@ -406,21 +410,26 @@ test("wallet admin: requires login; refund / manual topup / adjust call the RPCs
     assert.deepEqual([adjust.status, adjust.payload.error], [400, "insufficient_funds"]);
     assert.equal((await call("wallet_adjust", { user_id: "abc", delta: 5 }, cookie)).payload.error, "invalid_user");
 
-    // Admin qo'lda qo'shsa — foydalanuvchiga xabar + asosiy guruhga "#balans #admin".
+    // Admin qo'lda qo'shsa — foydalanuvchiga xabar + guruhga "#admin #balans #qoshish".
     rpcResults.wallet_admin_adjust = { ok: true, balance: 12000 };
     const sentBefore = telegram.length;
     const credit = await call("wallet_adjust", { user_id: "777", delta: "7000", note: "bonus" }, cookie);
     assert.equal(credit.payload.data.balance, 12000);
     const sent = telegram.slice(sentBefore);
     assert.ok(sent.some((m) => m.chat_id === "777" && /7 000 so'm/.test(m.text)));
-    const group = sent.find((m) => /#balans #admin/.test(m.text || ""));
+    const group = sent.find((m) => /#admin #balans #qoshish/.test(m.text || ""));
     assert.ok(group, "guruhga admin qo'shgani haqida xabar");
     assert.equal(group.chat_id, require("../api/_shop-notify.js").resolveShopNotifyConfig().mainGroupId);
     assert.match(group.text, /7 000 so'm/);
-    // Ayirishda guruhga xabar ketmaydi.
+    // Bitta voqea — guruhga bitta xabar (eski "#balans #admin" takrorlanmaydi).
+    assert.equal(sent.filter((m) => /#balans/.test(m.text || "")).length, 1);
+    // Ayirish ham guruhga yoziladi (balans qoldig'i yozilmaydi).
     const sentBeforeMinus = telegram.length;
     await call("wallet_adjust", { user_id: "777", delta: "-1000" }, cookie);
-    assert.ok(!telegram.slice(sentBeforeMinus).some((m) => /#balans/.test(m.text || "")));
+    const minus = telegram.slice(sentBeforeMinus).find((m) => /#admin #balans #ayirish/.test(m.text || ""));
+    assert.ok(minus, "ayirish guruhga yozildi");
+    assert.match(minus.text, /1 000 so'm/);
+    assert.doesNotMatch(minus.text, /12 000/);
     assert.equal((await call("wallet_config_save", { cardNumber: "123" }, cookie)).payload.error, "card_invalid");
     const savedConfig = await call("wallet_config_save", { deviceLogoutPrice: "42000" }, cookie);
     assert.equal(savedConfig.payload.data.config.deviceLogoutPrice, 42000);

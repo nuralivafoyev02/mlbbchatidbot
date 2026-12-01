@@ -11,7 +11,9 @@ const cabinetGroups = require("./_cabinet-groups.js");
 const shopOrders = require("./_shop-orders.js");
 const adminAuth = require("./_admin-auth.js");
 const { injectTelegramShell } = require("./_tg-shell.js");
-const { createShopNotifier, buildMainGroupTopupText, buildMainGroupAdminCreditText, buildTopupCreditedText, topupBonusOf } = require("./_shop-notify.js");
+const adminAudit = require("./_admin-audit.js");
+const { verifyTelegramInitData } = require("./_mlbb-arena.js");
+const { createShopNotifier, buildMainGroupTopupText, buildTopupCreditedText, topupBonusOf } = require("./_shop-notify.js");
 
 // ---------------------------------------------------------------------------
 // Config (same pattern as api/admin.js)
@@ -31,6 +33,9 @@ const TELEGRAM_BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
 const MANDATORY_CHANNEL_KEY = require("./_mandatory-channel-key.js").mandatoryChannelKey(TELEGRAM_BOT_TOKEN);
 const serviceToggles = require("./_service-toggles.js");
 const SERVICE_TOGGLES_KEY = serviceToggles.serviceTogglesKey(TELEGRAM_BOT_TOKEN);
+
+const AUDITED_ACTIONS = new Set(adminAudit.AUDITED_ACTIONS);
+const ADMIN_AUDIT_CHAT_ID = adminAudit.resolveAuditChatId(process.env);
 
 const DEFAULT_FULLINFO_QUOTA = 3;
 const DEFAULT_RESETPW_QUOTA = 3;
@@ -99,128 +104,21 @@ module.exports = async function handler(req, res) {
       const body = parseBody(req.body);
       const action = String(body.action || req.query?.action || "");
 
-      switch (action) {
-        case "login":
-          return handleLogin(req, res, body);
-        case "logout":
-          return handleLogout(req, res);
-        case "get_stats":
-          return handleGetStats(req, res);
-        case "get_users":
-          return handleGetUsers(req, res, body);
-        case "search_users":
-          return handleSearchUsers(req, res, body);
-        case "get_user":
-          return handleGetUser(req, res, body);
-        case "update_user":
-          return handleUpdateUser(req, res, body);
-        case "user_block":
-          return handleUserBlock(req, res, body);
-        case "get_settings":
-          return handleGetSettings(req, res);
-        case "update_settings":
-          return handleUpdateSettings(req, res, body);
-        case "get_admins":
-          return handleGetAdmins(req, res);
-        case "cabinet_groups_list":
-          return handleCabinetGroupsList(req, res);
-        case "cabinet_groups_save":
-          return handleCabinetGroupsSave(req, res, body);
-        case "update_admins":
-          return handleUpdateAdmins(req, res, body);
-        case "get_active_users":
-          return handleGetActiveUsers(req, res, body);
-        case "get_user_actions":
-          return handleGetUserActions(req, res, body);
-        case "check_api_status":
-          return handleCheckApiStatus(req, res);
-        case "get_mandatory":
-          return handleGetMandatory(req, res);
-        case "set_mandatory":
-          return handleSetMandatory(req, res, body);
-        case "update_mandatory":
-          return handleUpdateMandatory(req, res, body);
-        case "shop_fm_list":
-          return handleShopFmList(req, res, body);
-        case "shop_fm_create":
-          return handleShopFmCreate(req, res, body);
-        case "shop_fm_update":
-          return handleShopFmUpdate(req, res, body);
-        case "shop_fm_set_sold":
-          return handleShopFmSetSold(req, res, body);
-        case "shop_fm_delete":
-          return handleShopFmDelete(req, res, body);
-        case "shop_dn_list":
-          return handleShopDnList(req, res, body);
-        case "shop_dn_game_save":
-          return handleShopDnGameSave(req, res, body);
-        case "shop_dn_game_delete":
-          return handleShopDnGameDelete(req, res, body);
-        case "shop_dn_pack_save":
-          return handleShopDnPackSave(req, res, body);
-        case "shop_dn_pack_delete":
-          return handleShopDnPackDelete(req, res, body);
-        case "redeem_list":
-          return handleRedeemList(req, res, body);
-        case "redeem_create":
-          return handleRedeemCreate(req, res, body);
-        case "redeem_set_active":
-          return handleRedeemSetActive(req, res, body);
-        case "redeem_delete":
-          return handleRedeemDelete(req, res, body);
-        case "redeem_uses":
-          return handleRedeemUses(req, res, body);
-        case "shop_lp_list":
-          return handleShopLpList(req, res, body);
-        case "shop_lp_save":
-          return handleShopLpSave(req, res, body);
-        case "shop_lp_delete":
-          return handleShopLpDelete(req, res, body);
-        case "shop_dl_get":
-          return handleShopDeviceLogoutGet(req, res, body);
-        case "shop_dl_save":
-          return handleShopDeviceLogoutSave(req, res, body);
-        case "shop_dl_toggle":
-          return handleShopDeviceLogoutToggle(req, res, body);
-        case "wallet_overview":
-          return handleWalletOverview(req, res, body);
-        case "wallet_config_save":
-          return handleWalletConfigSave(req, res, body);
-        case "wallet_user":
-          return handleWalletUser(req, res, body);
-        case "wallet_adjust":
-          return handleWalletAdjust(req, res, body);
-        case "wallet_refund":
-          return handleWalletRefund(req, res, body);
-        case "wallet_topup_confirm":
-          return handleWalletTopupConfirm(req, res, body);
-        case "wallet_provider_save":
-          return handleWalletProviderSave(req, res, body);
-        case "wallet_provider_test":
-          return handleWalletProviderTest(req, res, body);
-        case "wallet_events":
-          return handleWalletEvents(req, res, body);
-        case "api_tokens_list":
-          return handleApiTokensList(req, res);
-        case "api_token_create":
-          return handleApiTokenCreate(req, res, body);
-        case "api_token_revoke":
-          return handleApiTokenRevoke(req, res, body);
-        case "api_token_extend":
-          return handleApiTokenExtend(req, res, body);
-        case "api_token_stats":
-          return handleApiTokenStats(req, res, body);
-        case "api_stats_overview":
-          return handleApiStatsOverview(req, res, body);
-        case "api_token_set_active":
-          return handleApiTokenSetActive(req, res, body);
-        case "api_token_set_expiry":
-          return handleApiTokenSetExpiry(req, res, body);
-        case "api_token_owner":
-          return handleApiTokenOwner(req, res, body);
-        default:
-          return json(res, 400, { ok: false, error: "unknown_action" });
+      if (!AUDITED_ACTIONS.has(action)) {
+        return await routeAction(action, req, res, body);
       }
+      // Admin o'zgarishi: javobni ushlab turamiz, muvaffaqiyatli bo'lsa guruhga
+      // #admin xabarini yuboramiz, keyin javobni qaytaramiz (api/_admin-audit.js).
+      const held = holdResponse(res);
+      try {
+        await routeAction(action, req, res, body);
+        if (held.status >= 200 && held.status < 300 && held.payload && held.payload.ok === true) {
+          await postAdminAudit(req, action, body, held.payload.data);
+        }
+      } finally {
+        held.release();
+      }
+      return;
     }
 
     return json(res, 405, { ok: false, error: "method_not_allowed" });
@@ -229,6 +127,197 @@ module.exports = async function handler(req, res) {
     return json(res, 500, { ok: false, error: "server_error" });
   }
 };
+
+// ---------------------------------------------------------------------------
+// Action router
+// ---------------------------------------------------------------------------
+async function routeAction(action, req, res, body) {
+  switch (action) {
+    case "login":
+      return handleLogin(req, res, body);
+    case "logout":
+      return handleLogout(req, res);
+    case "get_stats":
+      return handleGetStats(req, res);
+    case "get_users":
+      return handleGetUsers(req, res, body);
+    case "search_users":
+      return handleSearchUsers(req, res, body);
+    case "get_user":
+      return handleGetUser(req, res, body);
+    case "update_user":
+      return handleUpdateUser(req, res, body);
+    case "user_block":
+      return handleUserBlock(req, res, body);
+    case "get_settings":
+      return handleGetSettings(req, res);
+    case "update_settings":
+      return handleUpdateSettings(req, res, body);
+    case "get_admins":
+      return handleGetAdmins(req, res);
+    case "cabinet_groups_list":
+      return handleCabinetGroupsList(req, res);
+    case "cabinet_groups_save":
+      return handleCabinetGroupsSave(req, res, body);
+    case "update_admins":
+      return handleUpdateAdmins(req, res, body);
+    case "get_active_users":
+      return handleGetActiveUsers(req, res, body);
+    case "get_user_actions":
+      return handleGetUserActions(req, res, body);
+    case "check_api_status":
+      return handleCheckApiStatus(req, res);
+    case "get_mandatory":
+      return handleGetMandatory(req, res);
+    case "set_mandatory":
+      return handleSetMandatory(req, res, body);
+    case "update_mandatory":
+      return handleUpdateMandatory(req, res, body);
+    case "shop_fm_list":
+      return handleShopFmList(req, res, body);
+    case "shop_fm_create":
+      return handleShopFmCreate(req, res, body);
+    case "shop_fm_update":
+      return handleShopFmUpdate(req, res, body);
+    case "shop_fm_set_sold":
+      return handleShopFmSetSold(req, res, body);
+    case "shop_fm_delete":
+      return handleShopFmDelete(req, res, body);
+    case "shop_dn_list":
+      return handleShopDnList(req, res, body);
+    case "shop_dn_game_save":
+      return handleShopDnGameSave(req, res, body);
+    case "shop_dn_game_delete":
+      return handleShopDnGameDelete(req, res, body);
+    case "shop_dn_pack_save":
+      return handleShopDnPackSave(req, res, body);
+    case "shop_dn_pack_delete":
+      return handleShopDnPackDelete(req, res, body);
+    case "redeem_list":
+      return handleRedeemList(req, res, body);
+    case "redeem_create":
+      return handleRedeemCreate(req, res, body);
+    case "redeem_set_active":
+      return handleRedeemSetActive(req, res, body);
+    case "redeem_delete":
+      return handleRedeemDelete(req, res, body);
+    case "redeem_uses":
+      return handleRedeemUses(req, res, body);
+    case "shop_lp_list":
+      return handleShopLpList(req, res, body);
+    case "shop_lp_save":
+      return handleShopLpSave(req, res, body);
+    case "shop_lp_delete":
+      return handleShopLpDelete(req, res, body);
+    case "shop_dl_get":
+      return handleShopDeviceLogoutGet(req, res, body);
+    case "shop_dl_save":
+      return handleShopDeviceLogoutSave(req, res, body);
+    case "shop_dl_toggle":
+      return handleShopDeviceLogoutToggle(req, res, body);
+    case "wallet_overview":
+      return handleWalletOverview(req, res, body);
+    case "wallet_config_save":
+      return handleWalletConfigSave(req, res, body);
+    case "wallet_user":
+      return handleWalletUser(req, res, body);
+    case "wallet_adjust":
+      return handleWalletAdjust(req, res, body);
+    case "wallet_refund":
+      return handleWalletRefund(req, res, body);
+    case "wallet_topup_confirm":
+      return handleWalletTopupConfirm(req, res, body);
+    case "wallet_provider_save":
+      return handleWalletProviderSave(req, res, body);
+    case "wallet_provider_test":
+      return handleWalletProviderTest(req, res, body);
+    case "wallet_events":
+      return handleWalletEvents(req, res, body);
+    case "api_tokens_list":
+      return handleApiTokensList(req, res);
+    case "api_token_create":
+      return handleApiTokenCreate(req, res, body);
+    case "api_token_revoke":
+      return handleApiTokenRevoke(req, res, body);
+    case "api_token_extend":
+      return handleApiTokenExtend(req, res, body);
+    case "api_token_stats":
+      return handleApiTokenStats(req, res, body);
+    case "api_stats_overview":
+      return handleApiStatsOverview(req, res, body);
+    case "api_token_set_active":
+      return handleApiTokenSetActive(req, res, body);
+    case "api_token_set_expiry":
+      return handleApiTokenSetExpiry(req, res, body);
+    case "api_token_owner":
+      return handleApiTokenOwner(req, res, body);
+    default:
+      return json(res, 400, { ok: false, error: "unknown_action" });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Admin amallari jurnali (api/_admin-audit.js)
+// ---------------------------------------------------------------------------
+// Handler json() bilan javob yozganda uni darhol yubormaymiz — status va
+// payload'ni eslab qolamiz; release() asl res.send bilan yuboradi.
+function holdResponse(res) {
+  const held = { status: 200, payload: null, sent: null };
+  const originalStatus = res.status;
+  const originalSend = res.send;
+  res.status = function (code) {
+    held.status = code;
+    return originalStatus.call(res, code);
+  };
+  res.send = function (bodyText) {
+    held.sent = [bodyText];
+    try { held.payload = JSON.parse(String(bodyText)); } catch { held.payload = null; }
+    return res;
+  };
+  held.release = function () {
+    res.status = originalStatus;
+    res.send = originalSend;
+    if (held.sent) originalSend.apply(res, held.sent);
+  };
+  return held;
+}
+
+// Admin Telegram'dan aniqlansa (panel inline/menu tugmasidan ochilganda
+// initData keladi) — @username; aniqlanmasa — "Admin panel".
+function auditActor(req) {
+  const raw = req.headers?.["x-tg-init-data"];
+  if (!raw || !TELEGRAM_BOT_TOKEN) return null;
+  try {
+    const result = verifyTelegramInitData(String(raw), TELEGRAM_BOT_TOKEN, { maxAgeSec: 7 * 24 * 60 * 60 });
+    if (!result.ok) return null;
+    return { id: String(result.user.id), username: result.user.username || null, first_name: result.user.first_name || null, via: "panel" };
+  } catch {
+    return null;
+  }
+}
+
+async function loadAuditUser(userId) {
+  if (!userId) return null;
+  try {
+    const rows = await supabaseRequest(`/bot_users?user_id=eq.${encodeURIComponent(userId)}&select=user_id,username,first_name&limit=1`);
+    const row = Array.isArray(rows) && rows[0] ? rows[0] : {};
+    return { id: String(userId), username: row.username || null, first_name: row.first_name || null };
+  } catch {
+    return { id: String(userId) };
+  }
+}
+
+async function postAdminAudit(req, action, body, data) {
+  if (!ADMIN_AUDIT_CHAT_ID || !TELEGRAM_BOT_TOKEN) return;
+  try {
+    const target = await loadAuditUser(adminAudit.auditTargetUserId(action, body, data));
+    const entry = adminAudit.describeAdminAction(action, { body, data, target, actor: auditActor(req) });
+    if (!entry) return;
+    await adminAudit.sendAdminAudit({ botToken: TELEGRAM_BOT_TOKEN, chatId: ADMIN_AUDIT_CHAT_ID, text: entry.text, userId: entry.userId });
+  } catch (e) {
+    console.error("[ADMIN_AUDIT]", action, e && e.message);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Auth helpers
@@ -1359,15 +1448,14 @@ async function notifyWalletUser(userId, text) {
 }
 
 // Asosiy guruhga "X balansini N so'mga to'ldirdi" (best effort).
-// viaAdmin — admin paneldan qo'lda qo'shilgan pul (wallet_adjust, delta > 0).
-async function notifyMainGroupTopup(userId, amount, viaAdmin = false) {
+async function notifyMainGroupTopup(userId, amount) {
   if (!TELEGRAM_BOT_TOKEN || !/^\d{1,20}$/.test(String(userId))) return;
   try {
     const rows = await supabaseRequest(`/bot_users?user_id=eq.${encodeURIComponent(String(userId))}&select=username,first_name&limit=1`).catch(() => null);
     const row = Array.isArray(rows) && rows[0] ? rows[0] : {};
     const notifier = createShopNotifier({ botToken: TELEGRAM_BOT_TOKEN, requestFn: (path, options) => supabaseRequest(path, options) });
     const who = { id: userId, username: row.username, first_name: row.first_name };
-    await notifier.notifyMainGroup((viaAdmin ? buildMainGroupAdminCreditText : buildMainGroupTopupText)(who, amount), userId);
+    await notifier.notifyMainGroup(buildMainGroupTopupText(who, amount), userId);
   } catch (e) {
     console.error("[WALLET_NOTIFY_MAIN_GROUP_TOPUP]", e.message);
   }
@@ -1566,7 +1654,7 @@ async function handleWalletAdjust(req, res, body) {
       body.note ? `📝 Izoh: ${escapeHtml(String(body.note).slice(0, 300))}` : "",
       `💳 Joriy balans: <b>${formatSomText(result.balance)}</b>`,
     ].filter(Boolean).join("\n"));
-    if (delta > 0) await notifyMainGroupTopup(userId, delta, true);
+    // Guruhga xabar — admin amallari jurnali (#admin #balans), api/_admin-audit.js.
     return json(res, 200, { ok: true, data: { balance: result.balance } });
   } catch (e) {
     return walletFailure(res, "ADJUST", e);
@@ -1591,7 +1679,7 @@ async function handleWalletRefund(req, res, body) {
         `💳 Joriy balans: <b>${formatSomText(result.balance)}</b>`,
       ].filter(Boolean).join("\n"));
     }
-    return json(res, 200, { ok: true, data: { status: result.status, balance: result.balance ?? null } });
+    return json(res, 200, { ok: true, data: { status: result.status, balance: result.balance ?? null, user_id: result.user_id ? String(result.user_id) : null, amount: result.amount ?? null } });
   } catch (e) {
     return walletFailure(res, "REFUND", e);
   }
@@ -1653,7 +1741,7 @@ async function handleWalletTopupConfirm(req, res, body) {
       await notifyWalletUser(result.user_id, buildTopupCreditedText(result.amount, result.balance, topupBonusOf(result)));
       await notifyMainGroupTopup(result.user_id, result.amount);
     }
-    return json(res, 200, { ok: true, data: { status: result.status, balance: result.balance ?? null } });
+    return json(res, 200, { ok: true, data: { status: result.status, balance: result.balance ?? null, user_id: result.user_id ? String(result.user_id) : null, amount: result.amount ?? null } });
   } catch (e) {
     return walletFailure(res, "TOPUP_CONFIRM", e);
   }

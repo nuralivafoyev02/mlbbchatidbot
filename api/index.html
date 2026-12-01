@@ -4676,11 +4676,22 @@
       /* -----------------------------------------------------------------------
          API helper
       ----------------------------------------------------------------------- */
+      // Admin amallari jurnalida kim qilgani ko'rinishi uchun — Telegram initData
+      // (panel inline/menu tugmasidan ochilganda bor; reply klaviaturadan — bo'sh).
+      function apiHeaders() {
+        var h = { "Content-Type": "application/json" };
+        try {
+          var init = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData;
+          if (init) h["X-Tg-Init-Data"] = init;
+        } catch (e) { /* noop */ }
+        return h;
+      }
+
       function api(action, body) {
         body = body || {};
         return fetch("/api/miniapp?action=" + action, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: apiHeaders(),
           body: JSON.stringify(body),
           credentials: "same-origin"
         }).then(function (r) { return r.json(); });
