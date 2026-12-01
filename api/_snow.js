@@ -7,8 +7,10 @@
 //      Nega eng ustida: kartalarda backdrop-filter (blur) bor. Canvas ular
 //      ostida bo'lsa, har kadrda har bir kartaning blur'i qayta hisoblanadi —
 //      telefon qiziydi. Ustida bo'lsa blur bir marta chiziladi.
-//   2. Qor uyumlari — katta kartalarning tepa chetiga statik SVG (bir marta
-//      chiziladi, animatsiya yo'q → GPU/CPU sarfi ~0).
+//   2. Qor uyumlari — kartalar, pastki app-bar (.nav, .dock-side) va header'dagi
+//      balans tugmasi (.bal-btn) tepasiga statik SVG (bir marta chiziladi,
+//      animatsiya yo'q → GPU/CPU sarfi ~0). overflow: hidden kartalarda kesish
+//      clip-path'ga o'tkaziladi, uyum chegaradan tashqariga chiqib turadi.
 //
 // Telefon qizimasligi uchun:
 //   • parchalar oldindan offscreen canvas'ga chizilgan sprite (har kadrda
@@ -39,6 +41,9 @@ const DEFAULT_CAP_SELECTOR = [
   ".settings-group",
   ".login-card",
   ".paybox",
+  ".bal-btn",
+  ".nav",
+  ".dock-side",
 ].join(",");
 
 function buildSnowCss() {
@@ -55,17 +60,9 @@ function buildSnowCss() {
 
     .snow-cap {
       position: absolute;
-      left: 8px;
-      right: 8px;
-      top: -11px;
-      height: 20px;
       z-index: 3;
       pointer-events: none;
       transform-origin: 50% 100%
-    }
-
-    .snow-cap.inside {
-      top: -4px
     }
 
     .snow-cap svg {
@@ -338,58 +335,94 @@ function buildSnowScript() {
       function rand(a, b) { return a + Math.random() * (b - a); }
 
       // Tasodifiy, chetlari ingichkalashgan qor uyumi (statik SVG).
-      function capSvg(w) {
-        var h = 20;
-        var base = h - 6;
-        var steps = Math.max(3, Math.round(w / 52));
-        var seg = w / steps;
-        var d = "M0," + base;
-        for (var i = 0; i < steps; i++) {
-          // Chetlarda past, o'rtada baland — tabiiy uyum.
-          var edge = Math.min(1, (Math.min(i + 0.5, steps - i - 0.5) / (steps / 2)) * 1.8);
-          var x0 = seg * i, x1 = seg * (i + 1);
-          var peak = base - edge * rand(6, 13);
-          var ey = i === steps - 1 ? base : base - edge * rand(2, 6);
-          d += " C" + (x0 + seg * 0.25).toFixed(1) + "," + peak.toFixed(1) + " " +
-            (x0 + seg * 0.75).toFixed(1) + "," + peak.toFixed(1) + " " + x1.toFixed(1) + "," + ey.toFixed(1);
+      // Tabiiy qor uyumi: chetlarda nolgacha ingichkalashadi, o'rtada bir
+      // nechta tasodifiy "do'nglik", pastida kartaga yopishgan tomchilar.
+      // Statik SVG — bir marta chiziladi.
+      function capSvg(w, h) {
+        var base = h - 4;
+        var mounds = [];
+        var n = Math.max(1, Math.round(w / 85));
+        for (var m = 0; m < n; m++) {
+          mounds.push({
+            c: (m + 0.5 + rand(-0.3, 0.3)) / n * w,
+            s: w / n * rand(0.32, 0.5),
+            a: h * rand(0.28, 0.5)
+          });
         }
-        // Pastki chet — kartaga yopishgan, tasodifiy joylarda tomchilar.
+        var minThick = h * 0.22;
+        var step = Math.max(2, w / 90);
+        var top = [];
+        for (var x = 0; x <= w + 0.01; x += step) {
+          var t = Math.min(1, Math.max(0, x / w));
+          var env = Math.pow(Math.sin(Math.PI * t), 0.6);
+          var bump = 0;
+          for (var k = 0; k < mounds.length; k++) {
+            var dx = (x - mounds[k].c) / mounds[k].s;
+            bump += mounds[k].a * Math.exp(-dx * dx);
+          }
+          top.push(x.toFixed(1) + "," + (base - Math.min(base - 1, (minThick + bump) * env)).toFixed(1));
+        }
+        var d = "M0," + base + " L" + top.join(" L");
+        // Pastki chet — o'ngdan chapga, tasodifiy tomchilar bilan.
         var drips = [];
-        var n = Math.max(2, Math.round(w / 60));
-        for (var k = 0; k < n; k++) drips.push(rand(14, w - 14));
-        drips.sort(function (a, b) { return b - a; });
-        d += " L" + w.toFixed(1) + "," + (base + 1);
-        for (var j = 0; j < drips.length; j++) {
-          var dx = drips[j];
-          var dw = rand(2.5, 4.5);
-          var dl = rand(2, 6);
-          d += " L" + (dx + dw).toFixed(1) + "," + (base + 1) +
-            " C" + (dx + dw * 0.4).toFixed(1) + "," + (base + 1 + dl).toFixed(1) + " " +
-            (dx - dw * 0.4).toFixed(1) + "," + (base + 1 + dl).toFixed(1) + " " + (dx - dw).toFixed(1) + "," + (base + 1);
+        var dn = w < 150 ? 1 : Math.round(w / 120);
+        for (var j = 0; j < dn; j++) drips.push(rand(w * 0.12, w * 0.88));
+        drips.sort(function (p, q) { return q - p; });
+        d += " L" + w.toFixed(1) + "," + base;
+        for (var i = 0; i < drips.length; i++) {
+          var cx = drips[i];
+          var dw = Math.max(1.4, h * rand(0.09, 0.14));
+          var dl = h * rand(0.1, 0.22);
+          d += " L" + (cx + dw).toFixed(1) + "," + base +
+            " C" + (cx + dw * 0.5).toFixed(1) + "," + (base + dl * 1.5).toFixed(1) + " " +
+            (cx - dw * 0.5).toFixed(1) + "," + (base + dl * 1.5).toFixed(1) + " " + (cx - dw).toFixed(1) + "," + base;
         }
-        d += " L0," + (base + 1) + " Z";
+        d += " Z";
         var id = "sg" + Math.random().toString(36).slice(2, 8);
         return '<svg viewBox="0 0 ' + w.toFixed(1) + " " + h + '" preserveAspectRatio="none" aria-hidden="true">' +
           '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1">' +
-          '<stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#eef4ff"/><stop offset="1" stop-color="#c9d9ff"/></linearGradient></defs>' +
-          '<path d="' + d + '" fill="rgba(110,140,230,.38)" transform="translate(0,1.6)"/>' +
+          '<stop offset="0" stop-color="#ffffff"/><stop offset=".65" stop-color="#f1f6ff"/><stop offset="1" stop-color="#c5d6ff"/></linearGradient></defs>' +
+          '<path d="' + d + '" fill="rgba(15,23,60,.35)" transform="translate(0,1.8)"/>' +
           '<path d="' + d + '" fill="url(#' + id + ')"/>' +
           "</svg>";
       }
 
       function addCap(el) {
+        if (el.tagName === "DETAILS") return false;
         var w = el.offsetWidth;
-        if (w < 140) return false;
+        if (w < 56) return false;
         var cs = getComputedStyle(el);
+        var ov = cs.overflowY === "visible" && cs.overflowX === "visible" ? "visible" :
+          (cs.overflowY === "auto" || cs.overflowY === "scroll" || cs.overflowX === "auto" || cs.overflowX === "scroll") ? "scroll" : "hidden";
+        if (ov === "scroll") return false;
         if (cs.position === "static") el.style.position = "relative";
-        var cap = document.createElement("span");
-        cap.className = "snow-cap" +
-          (cs.overflow !== "visible" || cs.overflowY !== "visible" ? " inside" : "") +
-          (performance.now() < growUntil ? " grow" : "");
+
         var radius = parseFloat(cs.borderTopLeftRadius) || 0;
-        var inset = Math.max(6, Math.min(18, radius * 0.6));
-        cap.style.left = cap.style.right = inset + "px";
-        cap.innerHTML = capSvg(w - inset * 2);
+        var h = Math.round(Math.max(12, Math.min(20, w / 16)));
+        // Yumaloq burchak boshlanadigan joyda uyum tugaydi — uchi havoda osilmaydi.
+        var inset = Math.max(4, Math.min(radius * 0.75, w * 0.2));
+        var capW = w - inset * 2;
+        // Uyum pastki chizig'i karta chegarasidan 2px pastda yotadi.
+        var topPx = -(h - 4 - 2);
+
+        if (ov === "hidden") {
+          // overflow: hidden uyumni kesib qo'yardi. Kesishni clip-path'ga
+          // o'tkazamiz: pastki burchaklar avvalgidek yumaloq kesiladi, tepada
+          // esa uyum uchun joy qoladi. Soya bo'lsa (clip-path uni kesadi) —
+          // uyumni ichkariga joylaymiz.
+          if (cs.boxShadow && cs.boxShadow !== "none") {
+            topPx = 0;
+          } else {
+            el.style.overflow = "visible";
+            el.style.clipPath = "inset(-" + (h + 4) + "px 0 0 0 round 0 0 " +
+              cs.borderBottomRightRadius + " " + cs.borderBottomLeftRadius + ")";
+          }
+        }
+
+        var cap = document.createElement("span");
+        cap.className = "snow-cap" + (performance.now() < growUntil ? " grow" : "");
+        cap.style.cssText = "left:" + inset + "px;right:" + inset + "px;top:" + topPx + "px;height:" + h + "px";
+        cap.innerHTML = capSvg(capW, h);
         el.insertBefore(cap, el.firstChild);
         el.setAttribute("data-snow-cap", "");
         return true;
