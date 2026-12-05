@@ -21,6 +21,10 @@ const SHOP_FM_STATUS_SOLD = "sold";
 // ro'yxat sahifalab o'qiladi.
 const SHOP_FM_PAGE_SIZE = 1000;
 const SHOP_FM_MAX_PAGES = 20;
+// Ommaviy qo'shishda bitta so'rovga nechta qator yoziladi. Cloudflare Worker
+// Free'da so'rovga 50 subrequest limiti bor — shuning uchun bittalab emas,
+// yirik bo'laklarda yoziladi (1000 ta akkaunt = atigi 2 subrequest).
+const SHOP_FM_BULK_CHUNK = 500;
 const SHOP_FM_LIMITS = Object.freeze({
   email: 254,
   password: 200,
@@ -323,6 +327,67 @@ function createFirstmailStore(requestFn) {
     return { ok: true, created, skipped };
   }
 
+  // Ommaviy qo'shish (fayl yuklash uchun): dublikatlarni (mavjud ombor + fayl
+  // ichidagi takror) tashlaб, qolganini yirik bo'laklarda bitta so'rovда yozadi.
+  // Har qatorga noyob kalit generatsiya qilinadi (to'qnashuv bo'lsa mavjud
+  // akkaunt ustiga yozilib ketmasligi uchun indeks qo'shiladi).
+  async function createBulk(inputs = [], shared = {}) {
+    const existing = await list();
+    const known = new Set(existing.map((item) => item.email));
+    const seen = new Set();
+    const skipped = [];
+    const now = new Date().toISOString();
+    const rows = [];
+
+    inputs.forEach((input, index) => {
+      const normalized = normalizeFirstmailInput({
+        ...input,
+        price: input.price || shared.price,
+        note: input.note || shared.note,
+      });
+
+      if (!normalized.ok) {
+        skipped.push({ email: String(input.email || ""), error: normalized.error });
+        return;
+      }
+
+      const email = normalized.value.email;
+
+      if (known.has(email) || seen.has(email)) {
+        skipped.push({ email, error: "email_exists" });
+        return;
+      }
+
+      seen.add(email);
+      const id = `${Date.now().toString(36)}${crypto.randomBytes(4).toString("hex")}${index.toString(36)}`.slice(0, 24);
+      rows.push({
+        key: getShopKey(id),
+        value: {
+          ...normalized.value,
+          status: SHOP_FM_STATUS_AVAILABLE,
+          created_at: now,
+          updated_at: now,
+          sold_at: null,
+        },
+        updated_at: now,
+      });
+    });
+
+    let created = 0;
+
+    for (let i = 0; i < rows.length; i += SHOP_FM_BULK_CHUNK) {
+      const chunk = rows.slice(i, i + SHOP_FM_BULK_CHUNK);
+      await requestFn("/bot_settings?on_conflict=key", {
+        method: "POST",
+        prefer: "resolution=merge-duplicates,return=minimal",
+        body: chunk,
+      });
+      created += chunk.length;
+    }
+
+    return { ok: true, created, skipped };
+  }
+
   async function update(id, patch = {}) {
     const current = await get(id);
 
@@ -392,7 +457,7 @@ function createFirstmailStore(requestFn) {
     return { ok: true };
   }
 
-  return { list, get, create, createMany, update, setSold, remove };
+  return { list, get, create, createMany, createBulk, update, setSold, remove };
 }
 
 module.exports = {

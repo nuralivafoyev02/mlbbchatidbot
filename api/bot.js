@@ -834,6 +834,13 @@ async function handleMessage(message, updateMeta = {}) {
     if (!isAllowed) return;
   }
 
+  // Admin shaxsiy chatda .txt fayl yuborsa — Firstmail omboriga ommaviy qo'shish
+  // (har qatorda email:parol, caption'da narx). Tasdiqlab qo'shiladi.
+  if (message.document && !message.reply_to_message && !isGroupChat(message.chat) && isAdmin(user.id)) {
+    await handleFirstmailUpload(chatId, user, message);
+    return;
+  }
+
   // "Akkaunt qo'shish" rejimi — foydalanuvchi User ID + Zone ID yuboradi.
   // Reply qilish shart emas: oddiy xabar ham qabul qilinadi.
   if (!isGroupChat(message.chat) && text) {
@@ -851,6 +858,18 @@ async function handleMessage(message, updateMeta = {}) {
 
     // "Mobile Legends'ga ulash" — o'yin pochtasiga kelgan kod kutilmoqda.
     // Faqat raqamli xabar kod deb olinadi; boshqa matn/tugma rejimni yopadi.
+    // Firstmail fayl yuklangan, narx kutilmoqda (faqat admin).
+    const fmPriceToken = /^fmp:([a-f0-9]{8,48})$/.exec(String(userMode || ""))?.[1];
+    if (fmPriceToken) {
+      clearUserMode(user.id);
+      if (isAdmin(user.id) && /^[\d\s.,]+$/.test(text)) {
+        await handleFirstmailUploadPrice(chatId, user, fmPriceToken, text);
+        return;
+      }
+      // Boshqa matn/buyruq — kutilayotgan yuklama bekor.
+      void deleteFmUpload(fmPriceToken).catch(() => {});
+    }
+
     const mlCodeState = parseMlCodeMode(userMode);
     if (mlCodeState) {
       if (/^[\d\s-]+$/.test(text)) {
@@ -1045,6 +1064,12 @@ async function handleMessage(message, updateMeta = {}) {
   // Do'kon: tugmalari va "shop" rejimi. Rejimda oddiy matn (ID + server)
   // tekshiruvga yuborilmaydi — boshqa funksiyalar o'chiq turadi.
   if (text && (await handleShopMessage(chatId, user, text))) {
+    return;
+  }
+
+  // Fayl yuklash faqat adminlar uchun — oddiy foydalanuvchiga odatiy javob.
+  if (message.document && !isGroupChat(message.chat)) {
+    await sendMessage(chatId, getUnknownText(getUserLang(user.id)), mainKeyboard(user));
     return;
   }
 
@@ -1650,6 +1675,16 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
     return;
   }
 
+  if (data.startsWith("fm_up_ok:")) {
+    await handleFirstmailUploadConfirm(chatId, user, data, callbackQuery.message?.message_id);
+    return;
+  }
+
+  if (data.startsWith("fm_up_no:")) {
+    await handleFirstmailUploadCancel(chatId, user, data, callbackQuery.message?.message_id);
+    return;
+  }
+
   if (data === "detect_server" || data === "check_again") {
     await sendMessage(chatId, getCheckPromptText(), checkKeyboard(user));
     return;
@@ -1913,6 +1948,284 @@ function getFirstmailStore() {
   }
 
   return firstmailStore;
+}
+
+// --- Firstmail ombori: admin .txt fayl yuklaб ommaviy qo'shish ---------------
+// Fayl: har qatorda email:parol; caption'da narx (masalan "3500"). Bot faylni
+// yuklab, dublikatlarni hisobga olib, tasdiq so'raydi. Tasdiqlangach ombor
+// ommaviy yangilanadi. Kutilayotgan yuklama bot_settings'da (fm_upload:<token>)
+// vaqtincha saqlanadi — parollar repozitoriyga yozilmaydi.
+const FM_UPLOAD_PREFIX = "fm_upload:";
+const FM_UPLOAD_TOKEN_RE = /^[a-f0-9]{8,48}$/;
+const FM_UPLOAD_TTL_MS = 60 * 60 * 1000;
+const FM_UPLOAD_MAX_BYTES = 2 * 1024 * 1024;
+
+function parseFmUploadPrice(caption) {
+  const digits = String(caption || "").replace(/\D/g, "");
+  if (!digits) return null;
+  const value = Number(digits);
+  return Number.isInteger(value) && value > 0 && value <= 100000000 ? String(value) : null;
+}
+
+async function telegramFilePath(fileId) {
+  const data = await callTelegram("getFile", { file_id: fileId });
+  return data?.result?.file_path || null;
+}
+
+async function downloadTelegramFileText(filePath) {
+  const response = await fetchWithTimeout(
+    `https://api.telegram.org/file/bot${TELEGRAM_BOT_TOKEN}/${filePath}`,
+    { timeoutMs: 15000 }
+  );
+
+  if (!response.ok) {
+    throw new Error(`file download HTTP ${response.status}`);
+  }
+
+  return await response.text();
+}
+
+async function saveFmUpload(token, payload) {
+  await supabaseRequest("/bot_settings?on_conflict=key", {
+    method: "POST",
+    prefer: "resolution=merge-duplicates,return=minimal",
+    body: { key: FM_UPLOAD_PREFIX + token, value: payload, updated_at: new Date().toISOString() },
+  });
+}
+
+async function loadFmUpload(token) {
+  const rows = await supabaseRequest(
+    `/bot_settings?key=eq.${encodeURIComponent(FM_UPLOAD_PREFIX + token)}&select=value&limit=1`
+  );
+
+  return Array.isArray(rows) && rows[0] ? rows[0].value : null;
+}
+
+async function deleteFmUpload(token) {
+  await supabaseRequest(`/bot_settings?key=eq.${encodeURIComponent(FM_UPLOAD_PREFIX + token)}`, {
+    method: "DELETE",
+    prefer: "return=minimal",
+  });
+}
+
+async function handleFirstmailUpload(chatId, user, message) {
+  const doc = message.document || {};
+  const name = String(doc.file_name || "");
+
+  if (!/\.txt$/i.test(name) && doc.mime_type !== "text/plain") {
+    await sendMessage(chatId, "❌ Faqat <code>.txt</code> fayl qabul qilinadi (har qatorda <code>email:parol</code>).", mainKeyboard(user));
+    return;
+  }
+
+  if (Number(doc.file_size || 0) > FM_UPLOAD_MAX_BYTES) {
+    await sendMessage(chatId, "❌ Fayl juda katta (maksimum 2 MB).", mainKeyboard(user));
+    return;
+  }
+
+  // Caption'da narx bo'lmasa — yuklangandan keyin so'raladi.
+  const price = parseFmUploadPrice(message.caption);
+
+  let text;
+  try {
+    const filePath = await telegramFilePath(doc.file_id);
+    if (!filePath) throw new Error("file_path yo'q");
+    text = await downloadTelegramFileText(filePath);
+  } catch (error) {
+    recordError("fm_upload_download_failed", error.message);
+    await sendMessage(chatId, "❌ Faylni yuklab bo'lmadi. Qayta urinib ko'ring.", mainKeyboard(user));
+    return;
+  }
+
+  const parsed = shop.parseBulkFirstmails(text);
+
+  if (!parsed.items.length) {
+    await sendMessage(chatId, "❌ Faylda yaroqli <code>email:parol</code> topilmadi.", mainKeyboard(user));
+    return;
+  }
+
+  let existingEmails;
+  try {
+    const existing = await getFirstmailStore().list();
+    existingEmails = new Set(existing.map((item) => String(item.email || "").toLowerCase()));
+  } catch (error) {
+    recordError("fm_upload_list_failed", error.message);
+    await sendMessage(chatId, "❌ Do'kon ro'yxatini o'qib bo'lmadi. Qayta urinib ko'ring.", mainKeyboard(user));
+    return;
+  }
+
+  const seen = new Set();
+  const newItems = [];
+  for (const item of parsed.items) {
+    const email = String(item.email || "").toLowerCase();
+    if (!email || existingEmails.has(email) || seen.has(email)) continue;
+    seen.add(email);
+    newItems.push({ email, password: String(item.password || "") });
+  }
+
+  if (!newItems.length) {
+    await sendMessage(chatId, `ℹ️ Yangi akkaunt yo'q — fayldagi ${formatStatsNumber(parsed.items.length)} ta emailning hammasi do'konda bor.`, mainKeyboard(user));
+    return;
+  }
+
+  const pending = {
+    items: newItems,
+    price: price || null,
+    adminId: String(user.id),
+    at: Date.now(),
+    summary: {
+      name,
+      total: parsed.items.length,
+      duplicates: parsed.items.length - newItems.length,
+      invalid: parsed.invalid.length,
+    },
+  };
+  const token = crypto.randomBytes(16).toString("hex");
+
+  try {
+    await saveFmUpload(token, pending);
+  } catch (error) {
+    recordError("fm_upload_save_failed", error.message);
+    await sendMessage(chatId, "❌ Vaqtincha saqlab bo'lmadi. Qayta urinib ko'ring.", mainKeyboard(user));
+    return;
+  }
+
+  if (!price) {
+    rememberUserMode(user.id, `fmp:${token}`);
+    await sendMessage(
+      chatId,
+      [
+        ...getFmUploadSummaryLines(pending),
+        "",
+        "💰 <b>Narxni yozing</b> — har bir akkaunt uchun, so'mda (masalan <code>3500</code>).",
+      ].join("\n"),
+      null
+    );
+    return;
+  }
+
+  await sendFmUploadConfirm(chatId, token, pending);
+}
+
+function getFmUploadSummaryLines(pending) {
+  const summary = pending.summary || {};
+
+  return [
+    "📥 <b>Firstmail fayl yuklandi</b>",
+    summary.name ? `Fayl: ${escapeHtml(summary.name)}` : null,
+    "",
+    `Faylda yaroqli: <b>${formatStatsNumber(summary.total)}</b>`,
+    `🆕 Yangi qo'shiladi: <b>${formatStatsNumber(pending.items.length)}</b>`,
+    `♻️ Do'konda bor (tashlanadi): <b>${formatStatsNumber(summary.duplicates)}</b>`,
+    summary.invalid ? `⚠️ Yaroqsiz qator: <b>${formatStatsNumber(summary.invalid)}</b>` : null,
+  ].filter((line) => line !== null);
+}
+
+async function sendFmUploadConfirm(chatId, token, pending) {
+  const lines = [
+    ...getFmUploadSummaryLines(pending),
+    `💰 Narx (har biri): <b>${formatStatsNumber(pending.price)}</b> so'm`,
+    "",
+    "Qo'shamizmi?",
+  ];
+
+  await sendMessage(chatId, lines.join("\n"), {
+    inline_keyboard: [[
+      { text: `✅ Qo'shish (${pending.items.length})`, callback_data: `fm_up_ok:${token}` },
+      { text: "❌ Bekor", callback_data: `fm_up_no:${token}` },
+    ]],
+  });
+}
+
+// Narx kutilayotganda admin yozgan son.
+async function handleFirstmailUploadPrice(chatId, user, token, text) {
+  const price = parseFmUploadPrice(text);
+  const pending = await loadFmUpload(token).catch(() => null);
+
+  if (!pending || !Array.isArray(pending.items) || !pending.items.length || Date.now() - Number(pending.at || 0) > FM_UPLOAD_TTL_MS) {
+    void deleteFmUpload(token).catch(() => {});
+    await sendMessage(chatId, "⚠️ Yuklama topilmadi yoki muddati o'tgan. Faylni qayta yuboring.", mainKeyboard(user));
+    return;
+  }
+
+  if (!price) {
+    rememberUserMode(user.id, `fmp:${token}`);
+    await sendMessage(chatId, "❌ Narx noto'g'ri. Faqat musbat son yozing, masalan <code>3500</code>.", null);
+    return;
+  }
+
+  const updated = { ...pending, price };
+
+  try {
+    await saveFmUpload(token, updated);
+  } catch (error) {
+    recordError("fm_upload_save_failed", error.message);
+    await sendMessage(chatId, "❌ Vaqtincha saqlab bo'lmadi. Qayta urinib ko'ring.", mainKeyboard(user));
+    return;
+  }
+
+  await sendFmUploadConfirm(chatId, token, updated);
+}
+
+async function handleFirstmailUploadConfirm(chatId, user, data, messageId) {
+  if (!isAdmin(user.id)) return;
+
+  const token = data.slice("fm_up_ok:".length);
+  if (!FM_UPLOAD_TOKEN_RE.test(token)) return;
+
+  const pending = await loadFmUpload(token).catch(() => null);
+
+  if (!pending || !Array.isArray(pending.items) || !pending.items.length) {
+    await sendOrEditAdminMessage(chatId, messageId, "⚠️ So'rov topilmadi yoki allaqachon bajarilgan. Faylni qayta yuboring.", null);
+    return;
+  }
+
+  if (Date.now() - Number(pending.at || 0) > FM_UPLOAD_TTL_MS) {
+    await deleteFmUpload(token).catch(() => {});
+    await sendOrEditAdminMessage(chatId, messageId, "⚠️ So'rov muddati o'tdi (1 soat). Faylni qayta yuboring.", null);
+    return;
+  }
+
+  if (!parseFmUploadPrice(pending.price)) {
+    await sendOrEditAdminMessage(chatId, messageId, "⚠️ Narx belgilanmagan. Faylni qayta yuboring.", null);
+    return;
+  }
+
+  await sendOrEditAdminMessage(chatId, messageId, `⏳ Qo'shilmoqda: ${formatStatsNumber(pending.items.length)} ta...`, null);
+
+  let result;
+  try {
+    result = await getFirstmailStore().createBulk(pending.items, { price: pending.price });
+  } catch (error) {
+    recordError("fm_upload_create_failed", error.message);
+    await sendOrEditAdminMessage(chatId, messageId, "❌ Qo'shishda xatolik. Ro'yxatni tekshiring va qayta urinib ko'ring.", null);
+    return;
+  }
+
+  await deleteFmUpload(token).catch(() => {});
+
+  const skipped = result.skipped.length;
+  await sendOrEditAdminMessage(
+    chatId,
+    messageId,
+    [
+      "✅ <b>Firstmail ombori yangilandi</b>",
+      `🆕 Qo'shildi: <b>${formatStatsNumber(result.created)}</b>`,
+      skipped ? `♻️ Tashlab ketildi (dublikat/yaroqsiz): <b>${formatStatsNumber(skipped)}</b>` : "",
+      `💰 Narx: <b>${formatStatsNumber(pending.price)}</b> so'm`,
+    ].filter(Boolean).join("\n"),
+    null
+  );
+}
+
+async function handleFirstmailUploadCancel(chatId, user, data, messageId) {
+  if (!isAdmin(user.id)) return;
+
+  const token = data.slice("fm_up_no:".length);
+  if (FM_UPLOAD_TOKEN_RE.test(token)) {
+    await deleteFmUpload(token).catch(() => {});
+  }
+
+  await sendOrEditAdminMessage(chatId, messageId, "❌ Bekor qilindi. Hech narsa qo'shilmadi.", null);
 }
 
 let limitPriceStore = null;

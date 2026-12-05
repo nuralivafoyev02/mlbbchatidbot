@@ -41,9 +41,13 @@ function createFakeBotSettings() {
 
     if (method === "POST") {
       const body = typeof options.body === "string" ? JSON.parse(options.body) : options.body;
-      const row = { key: body.key, value: body.value, updated_at: body.updated_at || new Date().toISOString() };
-      rows.set(row.key, row);
-      return [row];
+      const entries = Array.isArray(body) ? body : [body];
+      const saved = entries.map((entry) => {
+        const row = { key: entry.key, value: entry.value, updated_at: entry.updated_at || new Date().toISOString() };
+        rows.set(row.key, row);
+        return row;
+      });
+      return saved;
     }
 
     if (method === "DELETE") {
@@ -151,6 +155,52 @@ test("shop: store supports create, edit, sold and delete", async () => {
   await store.remove(created.item.id);
   assert.equal(await store.get(created.item.id), null);
   assert.equal((await store.update("nonexistent1", {})).error, "not_found");
+});
+
+test("shop: createBulk skips existing + in-file duplicates and writes unique keys", async () => {
+  const fake = createFakeBotSettings();
+  const store = shop.createFirstmailStore(async (path, options) => fake.handle(path, options));
+
+  await store.create({ email: "old@firstmail.ltd", password: "x", price: "1000" });
+
+  const result = await store.createBulk(
+    [
+      { email: "new1@firstmail.ltd", password: "a" },
+      { email: "OLD@firstmail.ltd", password: "dup-existing" },
+      { email: "new2@firstmail.ltd", password: "b" },
+      { email: "New1@firstmail.ltd", password: "dup-in-file" },
+      { email: "not-an-email", password: "c" },
+    ],
+    { price: "3500" }
+  );
+
+  assert.equal(result.created, 2);
+  assert.equal(result.skipped.length, 3);
+
+  const list = await store.list();
+  const emails = list.map((i) => i.email).sort();
+  assert.deepEqual(emails, ["new1@firstmail.ltd", "new2@firstmail.ltd", "old@firstmail.ltd"]);
+  // Yangilari berilgan narx bilan, available holatда
+  const added = list.filter((i) => i.email.startsWith("new"));
+  assert.ok(added.every((i) => i.price === "3500" && i.status === "available"));
+  // Kalitlar noyob — hech bir akkaunt ustiga yozilib ketmagan
+  assert.equal(fake.rows.size, 3);
+});
+
+test("shop: createBulk writes in chunks (one request per chunk)", async () => {
+  let posts = 0;
+  const fake = createFakeBotSettings();
+  const store = shop.createFirstmailStore(async (path, options = {}) => {
+    if (String(options.method || "GET").toUpperCase() === "POST") posts += 1;
+    return fake.handle(path, options);
+  });
+
+  const inputs = Array.from({ length: 1200 }, (_, i) => ({ email: `u${i}@firstmail.ltd`, password: "p" }));
+  const result = await store.createBulk(inputs, { price: "3500" });
+
+  assert.equal(result.created, 1200);
+  assert.equal(fake.rows.size, 1200);
+  assert.equal(posts, 3, "1200 ta 500 talik 3 bo'lakда yoziladi");
 });
 
 // ---------------------------------------------------------------------------
@@ -1000,4 +1050,99 @@ test("027: new bot users get the admin panel default quotas; existing users unto
   await db.exec("update public.bot_users set full_info_quota = 9 where user_id = 2");
   assert.deepEqual(await quotas(2), { f: 9, r: 1 }, "updates are not affected");
   await db.close();
+});
+
+test("shop: admin uploads a .txt without price → bot asks price → confirm adds only new accounts; non-admin gets unknown", async () => {
+  const originalFetch = global.fetch;
+  const fake = createFakeBotSettings();
+  const telegramCalls = [];
+  const fileText = [
+    "Order #x",
+    "Package: forever",
+    "==========",
+    "",
+    "existing@firstmail.ltd:old-pass",
+    "fresh1@otpzmail.com:pass1",
+    "fresh2@durovmail.com:pass2",
+    "FRESH1@otpzmail.com:dup-in-file",
+  ].join("\n");
+
+  global.fetch = async (url, options = {}) => {
+    const href = String(url);
+
+    if (href.startsWith("https://api.telegram.org/file/")) {
+      return new Response(fileText, { status: 200, headers: { "content-type": "text/plain" } });
+    }
+
+    if (href.startsWith("https://api.telegram.org/")) {
+      const method = href.split("/").pop();
+      const payload = options.body ? JSON.parse(options.body) : {};
+      telegramCalls.push({ method, payload });
+      const result = method === "getFile" ? { file_path: "documents/order.txt" } : { message_id: telegramCalls.length };
+      return new Response(JSON.stringify({ ok: true, result }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+
+    if (href.startsWith("https://testproject.supabase.co/rest/v1")) {
+      const path = href.slice("https://testproject.supabase.co/rest/v1".length);
+      const data = path.startsWith("/rpc/") ? null : fake.handle(path, options);
+      return new Response(data === null ? "" : JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
+    }
+
+    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+  };
+
+  const send = async (bot, body) => {
+    await bot({ method: "POST", headers: { "x-telegram-bot-api-secret-token": "test-secret" }, query: {}, body }, createRes());
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  const docMessage = (updateId, fromId, caption) => ({
+    update_id: updateId,
+    message: {
+      message_id: updateId,
+      chat: { id: fromId, type: "private" },
+      from: { id: fromId, first_name: "A" },
+      document: { file_id: "FILE1", file_name: "order.txt", mime_type: "text/plain", file_size: 500 },
+      ...(caption ? { caption } : {}),
+    },
+  });
+  const sentTexts = () => telegramCalls.filter((c) => c.method === "sendMessage" || c.method === "editMessageText").map((c) => c.payload.text);
+
+  try {
+    const bot = loadBotWithSupabase();
+    const adminId = 5081175125;
+    const store = shop.createFirstmailStore(async (path, options) => fake.handle(path, options));
+    await store.create({ email: "existing@firstmail.ltd", password: "x", price: "1000" });
+
+    // Oddiy foydalanuvchi — odatiy "tushunmadim" javobi, hech narsa yuklanmaydi.
+    await send(bot, docMessage(9301, 7700999));
+    assert.ok(sentTexts().some((t) => /tushunmadim/.test(t)), "non-admin gets unknown text");
+    assert.ok(!telegramCalls.some((c) => c.method === "getFile"), "non-admin file is not downloaded");
+
+    // Admin narxsiz yuboradi — bot narx so'raydi.
+    telegramCalls.length = 0;
+    await send(bot, docMessage(9302, adminId));
+    const prompt = sentTexts().find((t) => /Narxni yozing/.test(t));
+    assert.ok(prompt, "admin is asked for a price");
+    assert.match(prompt, /Yangi qo'shiladi: <b>2<\/b>/);
+    // Fayl ichidagi takror (FRESH1) parserda tushib qoladi; do'kondagisi 1 ta.
+    assert.match(prompt, /Faylda yaroqli: <b>3<\/b>/);
+    assert.match(prompt, /Do'konda bor \(tashlanadi\): <b>1<\/b>/);
+
+    // Admin narxni yozadi — tasdiq tugmasi chiqadi.
+    telegramCalls.length = 0;
+    await send(bot, { update_id: 9303, message: { message_id: 9303, chat: { id: adminId, type: "private" }, from: { id: adminId, first_name: "A" }, text: "3 500" } });
+    const confirm = telegramCalls.find((c) => c.method === "sendMessage" && /Qo'shamizmi/.test(c.payload.text));
+    assert.ok(confirm, "confirm message after price");
+    assert.match(confirm.payload.text, /3 500<\/b> so'm/);
+    const okButton = confirm.payload.reply_markup.inline_keyboard.flat().find((b) => b.callback_data.startsWith("fm_up_ok:"));
+
+    // Tasdiq — faqat 2 ta yangi akkaunt qo'shiladi.
+    await send(bot, { update_id: 9304, callback_query: { id: "cb1", data: okButton.callback_data, from: { id: adminId, first_name: "A" }, message: { message_id: 1, chat: { id: adminId, type: "private" } } } });
+    const items = await store.list();
+    assert.deepEqual(items.map((i) => i.email).sort(), ["existing@firstmail.ltd", "fresh1@otpzmail.com", "fresh2@durovmail.com"]);
+    assert.ok(items.filter((i) => i.email.startsWith("fresh")).every((i) => i.price === "3500" && i.status === "available"));
+    assert.equal([...fake.rows.keys()].filter((k) => k.startsWith("fm_upload:")).length, 0, "pending upload is cleaned up");
+  } finally {
+    global.fetch = originalFetch;
+  }
 });
