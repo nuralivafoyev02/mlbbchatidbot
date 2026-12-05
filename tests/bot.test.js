@@ -331,7 +331,7 @@ test("admin /emoji returns custom emoji ids from replied message", async () => {
   }
 });
 
-test("stats text includes today's users and monthly active section", () => {
+test("stats text: four quotes, no user list, footer", () => {
   trackUser({ id: 99001, first_name: "Vali" }, { id: 99001, type: "private" }, {
     updateId: 9001,
     updateType: "message",
@@ -339,9 +339,14 @@ test("stats text includes today's users and monthly active section", () => {
 
   const text = getStatsText();
 
-  assert.match(text, /Bugun botdan foydalanganlar/);
-  assert.match(text, /99001/);
-  assert.match(text, /Oylik aktiv userlar/);
+  assert.doesNotMatch(text, /Bugun botdan foydalanganlar/);
+  assert.doesNotMatch(text, /99001/);
+  assert.equal((text.match(/<blockquote>/g) || []).length, 4);
+  assert.match(text, /Faollik/);
+  assert.match(text, /Sog'liq/);
+  assert.match(text, /Jebray Reseller API/);
+  assert.match(text, /Funksiyalar \(jami\)/);
+  assert.match(text, /Mukammal bot uchun @vafoyev_n ga raxmat$/);
   assert.doesNotMatch(text, /Oxirgi xatoliklar/);
 });
 

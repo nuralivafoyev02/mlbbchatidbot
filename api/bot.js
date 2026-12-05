@@ -164,6 +164,7 @@ const arena = require("./_mlbb-arena.js");
 const quotaLog = require("./_quota-log.js");
 const limitPrices = require("./_limit-prices.js");
 const redeemLib = require("./_redeem.js");
+const jebrayReseller = require("./_jebray-reseller.js");
 const tgButtons = require("./_tg-buttons.js");
 const { withCabinetLaunchTokens } = require("./_cabinet-launch.js");
 const { buildWalletSaleText, buildMainGroupSaleText, buildMainGroupRedeemText } = require("./_shop-notify.js");
@@ -1108,7 +1109,7 @@ async function handleMessage(message, updateMeta = {}) {
       return;
     }
 
-    await handleStatsRequest(chatId, user, 0);
+    await handleStatsRequest(chatId, user);
     return;
   }
 
@@ -1283,7 +1284,7 @@ async function handleMessage(message, updateMeta = {}) {
       return;
     }
 
-    await handleStatsRequest(chatId, user, 0);
+    await handleStatsRequest(chatId, user);
     return;
   }
 
@@ -1660,7 +1661,7 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
       return;
     }
 
-    await handleStatsRequest(chatId, user, 0, callbackQuery.message?.message_id);
+    await handleStatsRequest(chatId, user, callbackQuery.message?.message_id);
     return;
   }
 
@@ -1670,12 +1671,8 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
       return;
     }
 
-    await handleStatsRequest(
-      chatId,
-      user,
-      parsePageFromCallback(data, "stats_today_page"),
-      callbackQuery.message?.message_id
-    );
+    // Eski xabarlardagi sahifalash tugmalari — endi oddiy yangilash.
+    await handleStatsRequest(chatId, user, callbackQuery.message?.message_id);
     return;
   }
 
@@ -3267,12 +3264,10 @@ async function handleLanguageCommand(chatId, user) {
   await sendMessage(chatId, lines.join("\n"), keyboard);
 }
 
-async function handleStatsRequest(chatId, user, todayPage = 0, messageId = null) {
-  const dbStats = await getSupabaseStats({ todayPage });
-  const text = getStatsText(dbStats, getUserLang(user.id));
-  const replyMarkup = dailyUsersPaginationKeyboard({ ...dbStats, lang: getUserLang(user.id) });
+async function handleStatsRequest(chatId, user, messageId = null) {
+  const dbStats = await getSupabaseStats();
 
-  await sendOrEditAdminMessage(chatId, messageId, text, replyMarkup || mainKeyboard(user));
+  await sendOrEditAdminMessage(chatId, messageId, getStatsText(dbStats), statsRefreshKeyboard(getUserLang(user.id)));
 }
 
 async function handleUsersListRequest(chatId, user, page = 0, messageId = null) {
@@ -6290,89 +6285,150 @@ function getFeedbackReplyFailedText(target, reason, lang) {
     .join("\n");
 }
 
-async function getStatsTextAsync(options = {}) {
-  const dbStats = await getSupabaseStats(options);
+async function getStatsTextAsync() {
+  const dbStats = await getSupabaseStats();
 
   return getStatsText(dbStats);
 }
 
-function getStatsText(dbStats = null, lang) {
-  lang = lang || DEFAULT_LANG;
-  const todayLines = getStatsTodayUserLines(dbStats);
-  const monthlyLines = getStatsMonthlyLines(dbStats, lang);
-  const totalUsers = getDisplayTotalUsers(dbStats);
-  const todayTotal = getDisplayTodayTotal(dbStats);
+function getStatsText(dbStats = null) {
+  const data = dbStats || {};
+  const runtimeToday = getRuntimeTodayUsers().length;
+  const num = (value) => `<b>${formatStatsNumber(value)}</b>`;
+  const hasDb = !data.error && !data.configError;
+
+  const activity = [
+    "📈 <b>Faollik</b>",
+    `👥 Jami foydalanuvchilar: ${num(Number.isFinite(Number(data.totalUsers)) ? data.totalUsers : stats.users.size)}${
+      Number.isFinite(Number(data.newToday)) ? ` (+${formatStatsNumber(data.newToday)} bugun)` : ""
+    }`,
+    `🟢 Bugun: ${num(Number.isFinite(Number(data.activeToday)) ? data.activeToday : runtimeToday)}`,
+    Number.isFinite(Number(data.activeWeek)) ? `📅 7 kun: ${num(data.activeWeek)}` : "",
+    Number.isFinite(Number(data.activeMonth)) ? `🗓 30 kun: ${num(data.activeMonth)}` : "",
+    hasDb ? "" : `⚠️ Supabase o'qilmadi${data.configError ? `: ${escapeHtml(clipText(data.configError, 80))}` : ""} — lokal xotiradan`,
+  ];
+
+  const errorTotal = Object.values(stats.errorCounts || {}).reduce((sum, value) => sum + Number(value || 0), 0);
+  const health = [
+    "🩺 <b>Sog'liq</b>",
+    hasDb && Number.isFinite(Number(data.pingMs))
+      ? `🗄 Baza: ✅ ${formatStatsNumber(data.pingMs)} ms${data.pingMs > 1500 ? " 🐢" : ""}`
+      : "🗄 Baza: ❌ javob bermadi",
+    `🔎 Tekshiruvlar: ${num(stats.checks)} · ✅ ${formatStatsNumber(stats.successChecks)} · ❌ ${formatStatsNumber(stats.failedChecks)}`,
+    `⚠️ Xatolar: ${num(errorTotal)}`,
+    `📣 Broadcast: ${formatStatsNumber(stats.broadcastChats.size)} chat · navbatda ${formatStatsNumber(stats.pendingBroadcasts.size)}`,
+    `🕒 Ishga tushgan: ${formatDate(stats.startedAt)}`,
+    stats.lastCheckAt ? `✅ Oxirgi tekshiruv: ${formatDate(stats.lastCheckAt)}` : "",
+  ];
 
   return [
-    t("stats_title", lang),
-    "",
-    t("stats_total_users", lang, { count: totalUsers }),
-    t("stats_today_users", lang, { count: todayTotal }),
-    t("stats_broadcast_chats", lang, { count: stats.broadcastChats.size }),
-    t("stats_pending_broadcasts", lang, { count: stats.pendingBroadcasts.size }),
-    t("stats_starts", lang, { count: stats.starts }),
-    t("stats_total_checks", lang, { count: stats.checks }),
-    t("stats_success", lang, { count: stats.successChecks }),
-    t("stats_failed", lang, { count: stats.failedChecks }),
-    t("stats_started_at", lang, { date: formatDate(stats.startedAt) }),
-    stats.lastCheckAt ? t("stats_last_check", lang, { date: formatDate(stats.lastCheckAt) }) : "",
-    "",
-    t("stats_today_header", lang),
-    ...todayLines,
-    "",
-    t("stats_monthly_header", lang),
-    ...monthlyLines,
-    "",
-    t("stats_errors_moved", lang),
-  ]
-    .filter(Boolean)
-    .join("\n");
+    "📊 <b>Bot statistikasi</b>",
+    blockquoteLines(activity),
+    blockquoteLines(health),
+    blockquoteLines(getJebrayStatsLines(data.jebray, data.actions)),
+    blockquoteLines(getFeatureTotalsLines(data)),
+    "Mukammal bot uchun @vafoyev_n ga raxmat",
+  ].join("\n\n");
 }
 
-function getDisplayTotalUsers(dbStats = null) {
-  if (Number.isFinite(Number(dbStats?.totalUsers))) {
-    return Number(dbStats.totalUsers);
+// Koddan olib tashlangan, lekin bot_usage_events'da qolgan action'lar.
+const LEGACY_ACTION_LABELS = Object.freeze({
+  bind_info: "🔗 Bind info (eski)",
+  tg_profile: "👤 TG profil (eski)",
+});
+
+const JEBRAY_STAT_LABELS = Object.freeze({
+  logout: "📱 Qurilmadan chiqish",
+  changeemail: "✉️ Email almashtirish",
+  check: "📋 Check",
+  cekban: "🚫 Ban tekshiruv",
+  find: "🔍 Nik bo'yicha qidiruv",
+  "cek-bind": "🔗 Bind tekshiruv",
+  "reset-pw": "🔐 Parol tiklash",
+});
+
+// Jebray total_logout / total_changeemail — har bir bosqich so'rovi (send-code,
+// verify, cancel, xatolar ham), pul esa faqat yakuniy muvaffaqiyatda yechiladi.
+// Shuning uchun bu ikkisi uchun asosiy son bizning bot_usage_events'dagi
+// muvaffaqiyatli (to'langan) amallar (Jebray so'rovlari ko'rsatilmaydi).
+const JEBRAY_PAID_ACTIONS = Object.freeze({ logout: "device_logout", changeemail: "change_email" });
+
+function getJebrayStatsLines(jebray, actions = null) {
+  const lines = ["💳 <b>Jebray Reseller API</b>"];
+
+  if (!jebray) {
+    return [...lines, "Ma'lumot olinmadi"];
   }
 
-  return stats.users.size;
-}
-
-function getDisplayTodayTotal(dbStats = null) {
-  if (Number.isFinite(Number(dbStats?.todayTotal))) {
-    return Number(dbStats.todayTotal);
+  if (!jebray.ok) {
+    return [
+      ...lines,
+      jebray.reason === "not_configured"
+        ? "JEBRAY_RESELLER_API_KEY sozlanmagan"
+        : `❗ So'rov yiqildi (${escapeHtml(jebray.reason || "noma'lum")})`,
+    ];
   }
 
-  return getRuntimeTodayUsers().length;
-}
+  const statsMap = jebray.stats || {};
+  const usage = Object.entries(statsMap)
+    .filter(([key, value]) => key.startsWith("total_") && key !== "total_spent" && value > 0)
+    .map(([key, value]) => {
+      const name = key.slice("total_".length);
+      const label = JEBRAY_STAT_LABELS[name] || escapeHtml(name);
+      const paidAction = JEBRAY_PAID_ACTIONS[name];
+      const paid = paidAction && Array.isArray(actions)
+        ? Number(actions.find((entry) => entry.action === paidAction)?.count || 0)
+        : null;
 
-function getStatsTodayUserLines(dbStats = null) {
-  if (Array.isArray(dbStats?.todayUsers) && dbStats.todayUsers.length) {
-    return dbStats.todayUsers.map((user, index) => {
-      return formatUserLine(user, dbStats.todayPage || 0, USERS_PAGE_SIZE, index);
+      return paid === null
+        ? `${label}: <b>${formatStatsNumber(value)}</b> so'rov`
+        : `${label}: <b>${formatStatsNumber(paid)}</b> ta`;
     });
+
+  return [
+    ...lines,
+    `💰 Balans: <b>Rp ${formatStatsNumber(jebray.balance)}</b>`,
+    Number.isFinite(statsMap.total_spent) ? `💸 Sarflangan: Rp ${formatStatsNumber(statsMap.total_spent)}` : "",
+    ...(usage.length ? usage : ["Hali foydalanilmagan"]),
+  ];
+}
+
+function getFeatureTotalsLines(data = {}) {
+  const lines = ["⚙️ <b>Funksiyalar (jami)</b>"];
+
+  if (Array.isArray(data.actions) && data.actions.length) {
+    const total = data.actions.reduce((sum, entry) => sum + Number(entry.count || 0), 0);
+    return [
+      ...lines,
+      ...data.actions.map((entry) => `${LEGACY_ACTION_LABELS[entry.action] || getDailyReportActionLabel(entry.action)}: <b>${formatStatsNumber(entry.count)}</b>`),
+      `Σ Jami: <b>${formatStatsNumber(total)}</b>`,
+    ];
   }
 
-  if (dbStats?.configError) {
-    return [`Supabase sozlamasi: ${escapeHtml(dbStats.configError)}`];
+  if (data.actionsMissing) {
+    return [...lines, "033_feature_usage_totals.sql migratsiyasi kerak"];
   }
 
-  const memoryUsers = getRuntimeTodayUsers().slice(0, USERS_PAGE_SIZE);
-
-  if (memoryUsers.length) {
-    const suffix = dbStats?.error
-      ? " — Supabase o‘qilmadi, lokal xotiradan"
-      : "";
-
-    return memoryUsers.map((user, index) => {
-      return `${formatUserLine(user, 0, USERS_PAGE_SIZE, index)}${suffix}`;
-    });
+  const runtime = Object.entries(stats.featureCounts || {}).filter(([, count]) => Number(count) > 0);
+  if (runtime.length) {
+    return [
+      ...lines,
+      ...runtime
+        .sort((left, right) => right[1] - left[1])
+        .map(([action, count]) => `${getDailyReportActionLabel(action)}: <b>${formatStatsNumber(count)}</b>`),
+      "(lokal xotiradan)",
+    ];
   }
 
-  if (dbStats?.error) {
-    return ["Supabase o‘qishda xatolik bor, bugungi lokal user topilmadi."];
-  }
+  return [...lines, "Hali qayd etilmagan"];
+}
 
-  return ["Bugun hali user qayd etilmagan."];
+function blockquoteLines(lines) {
+  return `<blockquote>${lines.filter(Boolean).join("\n")}</blockquote>`;
+}
+
+function formatStatsNumber(value) {
+  return String(Math.round(Number(value) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 }
 
 function formatUserLine(user, page = 0, pageSize = USERS_PAGE_SIZE, index = 0) {
@@ -6422,22 +6478,6 @@ function getUsersListText(pageData = {}, syncResult = null, lang) {
   ]
     .filter(Boolean)
     .join("\n");
-}
-
-function getStatsMonthlyLines(dbStats = null, lang) {
-  lang = lang || DEFAULT_LANG;
-  if (Array.isArray(dbStats?.monthly) && dbStats.monthly.length) {
-    return dbStats.monthly.map((row) => {
-      const month = formatMonth(row.month);
-      const users = Number(row.active_users || 0);
-      const updates = Number(row.updates || 0);
-      return t("stats_monthly_line", lang, { month: escapeHtml(month), users, updates });
-    });
-  }
-  if (dbStats?.configError) return [t("users_supabase_config_error", lang, { error: escapeHtml(dbStats.configError) })];
-  if (dbStats?.error) return [t("stats_monthly_supabase_error", lang)];
-  if (!isSupabaseConfigured()) return [t("stats_monthly_not_configured", lang, { count: stats.users.size })];
-  return [t("stats_monthly_no_data", lang)];
 }
 
 function getErrorsText(lang) {
@@ -6814,13 +6854,10 @@ function broadcastConfirmKeyboard(broadcastId, confirmToken, lang) {
   };
 }
 
-function dailyUsersPaginationKeyboard(pageData = {}) {
-  return paginationKeyboard("stats_today_page", {
-    page: pageData.todayPage || 0,
-    pageSize: pageData.todayPageSize || USERS_PAGE_SIZE,
-    total: pageData.todayTotal || 0,
-    lang: pageData.lang,
-  });
+function statsRefreshKeyboard(lang) {
+  return {
+    inline_keyboard: [[{ text: t("btn_refresh", lang || DEFAULT_LANG), callback_data: "stats" }]],
+  };
 }
 
 function usersPaginationKeyboard(pageData = {}) {
@@ -8142,68 +8179,54 @@ function rememberSupabaseAuthFailure(message) {
   recordError("supabase_auth_failed", safeMessage);
 }
 
-async function getSupabaseStats(options = {}) {
-  const todayPage = Math.max(0, Number(options.todayPage) || 0);
-  const configError = getSupabaseConfigError();
+async function getSupabaseStats() {
+  const jebrayPromise = jebrayReseller.requestResellerAccount().catch(() => null);
+  const configError = getSupabaseConfigError() || (isSupabaseAuthTemporarilyDisabled() ? stats.supabaseLastAuthError : "");
 
   if (configError) {
-    return {
-      error: true,
-      configError,
-      todayUsers: getRuntimeTodayUsers().slice(0, USERS_PAGE_SIZE),
-      todayTotal: getRuntimeTodayUsers().length,
-      todayPage,
-      todayPageSize: USERS_PAGE_SIZE,
-      totalUsers: stats.users.size,
-      monthly: [],
-    };
+    return { error: true, configError, jebray: await jebrayPromise };
   }
 
-  if (isSupabaseAuthTemporarilyDisabled()) {
-    return {
-      error: true,
-      configError: stats.supabaseLastAuthError,
-      todayUsers: getRuntimeTodayUsers().slice(0, USERS_PAGE_SIZE),
-      todayTotal: getRuntimeTodayUsers().length,
-      todayPage,
-      todayPageSize: USERS_PAGE_SIZE,
-      totalUsers: stats.users.size,
-      monthly: [],
-    };
-  }
+  const dayStartMs = getTashkentDayBounds().startMs;
+  const sinceIso = (days) => encodeURIComponent(new Date(dayStartMs - (days - 1) * 24 * 60 * 60 * 1000).toISOString());
+  const countUsers = (filter = "") =>
+    supabaseRequest(`/bot_users?select=user_id&limit=1${filter}`, { prefer: "count=exact", returnMeta: true })
+      .then((result) => result.count);
+  const startedAt = Date.now();
 
   try {
-    const [today, total, monthly] = await Promise.all([
-      getSupabaseUsersPage(todayPage, {
-        todayOnly: true,
+    const [totalUsers, activeToday, activeWeek, activeMonth, newToday] = await Promise.all([
+      countUsers(),
+      countUsers(`&last_seen_at=gte.${sinceIso(1)}`),
+      countUsers(`&last_seen_at=gte.${sinceIso(7)}`),
+      countUsers(`&last_seen_at=gte.${sinceIso(30)}`),
+      countUsers(`&first_seen_at=gte.${sinceIso(1)}`),
+    ]);
+    const pingMs = Date.now() - startedAt;
+    const [actions, jebray] = await Promise.all([
+      supabaseRpc("get_feature_usage_totals", {}).catch((error) => {
+        console.error("[STATS_FEATURE_TOTALS_ERROR]", error?.message);
+        return null;
       }),
-      getSupabaseUsersCount(),
-      supabaseRequest(
-        "/bot_monthly_active_users?select=month,active_users,updates&order=month.desc&limit=6"
-      ),
+      jebrayPromise,
     ]);
 
     return {
-      todayUsers: today.users,
-      todayTotal: today.total,
-      todayPage,
-      todayPageSize: USERS_PAGE_SIZE,
-      totalUsers: total,
-      monthly: Array.isArray(monthly) ? monthly : [],
+      totalUsers,
+      activeToday,
+      activeWeek,
+      activeMonth,
+      newToday,
+      pingMs,
+      actions: Array.isArray(actions) ? actions : null,
+      actionsMissing: !Array.isArray(actions),
+      jebray,
     };
   } catch (error) {
     console.error("[SUPABASE_STATS_ERROR]", error);
     recordError("supabase_stats_failed", error.message);
 
-    return {
-      error: true,
-      todayUsers: getRuntimeTodayUsers().slice(0, USERS_PAGE_SIZE),
-      todayTotal: getRuntimeTodayUsers().length,
-      todayPage,
-      todayPageSize: USERS_PAGE_SIZE,
-      totalUsers: stats.users.size,
-      monthly: [],
-    };
+    return { error: true, jebray: await jebrayPromise };
   }
 }
 

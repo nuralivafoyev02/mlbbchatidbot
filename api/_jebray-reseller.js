@@ -298,8 +298,57 @@ async function requestChangeEmail(input, options = {}) {
   return result;
 }
 
+// Admin statistikasi uchun: GET /reseller/v1/me (bepul) — balans va xizmatlar
+// bo'yicha jami foydalanish. Javobdagi api_key qaytarilmaydi.
+const ACCOUNT_PATH = "/reseller/v1/me";
+
+async function requestResellerAccount(options = {}) {
+  const apiKey = String(options.apiKey ?? process.env.JEBRAY_RESELLER_API_KEY ?? "").trim();
+  if (!apiKey) {
+    return { ok: false, reason: "not_configured" };
+  }
+
+  const baseUrl = String(options.baseUrl || process.env.JEBRAY_RESELLER_API_URL || DEFAULT_BASE_URL)
+    .trim()
+    .replace(/\/+$/, "");
+  const timeoutMs = Math.min(Math.max(Number(options.timeoutMs) || 5000, 1000), 12000);
+  const fetchImpl = options.fetchImpl || ((...args) => fetch(...args));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetchImpl(`${baseUrl}${ACCOUNT_PATH}`, {
+      method: "GET",
+      headers: { Accept: "application/json", "X-API-Key": apiKey },
+      signal: controller.signal,
+    });
+    const payload = await response.json().catch(() => null);
+
+    if (!response.ok || payload?.success !== true) {
+      return { ok: false, reason: `http_${response.status}` };
+    }
+
+    const stats = {};
+    for (const [key, value] of Object.entries(payload.stats || {})) {
+      if (Number.isFinite(Number(value))) stats[key] = Number(value);
+    }
+
+    return {
+      ok: true,
+      balance: Number.isFinite(Number(payload.balance)) ? Number(payload.balance) : null,
+      plan: payload.plan ? String(payload.plan) : null,
+      stats,
+    };
+  } catch (error) {
+    return { ok: false, reason: error?.name === "AbortError" ? "timeout" : "network" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 module.exports = {
   CHANGE_EMAIL_STEPS,
+  requestResellerAccount,
   DEVICE_LOGOUT_TYPES,
   JebrayResellerError,
   requestChangeEmail,
