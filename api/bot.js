@@ -6047,32 +6047,96 @@ function getDeviceLogoutMiniAppUrl() {
 }
 
 const FOREIGN_COMMAND_SCOPES = ["all_private_chats", "all_group_chats", "all_chat_administrators"];
+// Telegram tilga mos ro'yxatni (language_code) umumiysidan ustun qo'yadi.
+// Shuning uchun ru/en uchun o'zimiz o'rnatamiz: begona yozuv qolgan bo'lsa ham,
+// ruscha/inglizcha Telegram'da eski ro'yxat chiqmaydi.
+const COMMAND_LANGS = ["ru", "en"];
+const COMMAND_DESCRIPTIONS = Object.freeze({
+  ru: {
+    start: "Перезапустить бота♻️",
+    check: "Узнать регион и ник🤓",
+    fullinfo: "Полная информация об аккаунте🤓",
+    resetpw: "Восстановить пароль🤓",
+    redeem: "Активировать промокод🎁",
+    language: "Сменить язык🤓",
+    feedback: "Написать отзыв🌐",
+    device_logout: "Выйти со всех устройств",
+    change_email: "Сменить email аккаунта",
+    help: "Инструкция🤓",
+  },
+  en: {
+    start: "Restart the bot♻️",
+    check: "Find region and nickname🤓",
+    fullinfo: "Full account info🤓",
+    resetpw: "Reset password🤓",
+    redeem: "Redeem a promo code🎁",
+    language: "Change language🤓",
+    feedback: "Send feedback🌐",
+    device_logout: "Log out of all devices",
+    change_email: "Change account email",
+    help: "How to use🤓",
+  },
+});
+// Faqat adminlarning shaxsiy chatida (scope: chat) ko'rinadi.
+const ADMIN_COMMANDS = Object.freeze([
+  { command: "stats", description: "Bot statistikasi📊" },
+  { command: "users", description: "Foydalanuvchilar ro'yxati👥" },
+  { command: "errors", description: "Xatoliklar⚠️" },
+  { command: "message", description: "Hammaga xabar yuborish📣" },
+  { command: "limit_fullinfo", description: "To'liq ma'lumot limiti" },
+  { command: "limit_resetpw", description: "Parol tiklash limiti" },
+  { command: "emoji", description: "Premium emoji ID" },
+]);
+
+function localizeBotCommands(commands, lang) {
+  const map = COMMAND_DESCRIPTIONS[lang] || {};
+  return commands.map((entry) => ({ ...entry, description: map[entry.command] || entry.description }));
+}
 
 async function registerBotCommands() {
   try {
-    await telegram("setMyCommands", {
-      commands: buildBotCommands(DEFAULT_LANG),
-    });
+    const base = buildBotCommands(DEFAULT_LANG);
+
+    await telegram("setMyCommands", { commands: base });
+    await Promise.all(
+      COMMAND_LANGS.map((lang) =>
+        telegram("setMyCommands", { commands: localizeBotCommands(base, lang), language_code: lang })
+      )
+    );
 
     // /statistics faqat asosiy guruh menyusida ko'rinadi (worker.mjs bajaradi).
     if (MAIN_GROUP_ID) {
       await telegram("setMyCommands", {
         commands: [
-          ...buildBotCommands(DEFAULT_LANG),
+          ...base,
           { command: "statistics", description: "Tizim holati va kunlik statistika📊" },
         ],
         scope: { type: "chat", chat_id: MAIN_GROUP_ID },
       });
     }
 
+    // Admin botni hali ochmagan bo'lsa "chat not found" — qolganlariga xalaqit bermasin.
+    await Promise.all(
+      ADMIN_IDS.map((adminId) =>
+        telegram("setMyCommands", {
+          commands: [...base, ...ADMIN_COMMANDS],
+          scope: { type: "chat", chat_id: adminId },
+        }).catch((err) => {
+          console.error(`[BOT] setMyCommands(admin ${adminId}) failed:`, err.message);
+        })
+      )
+    );
+
     // Tor scope'lar default ro'yxatni bosib ketadi. Bot ularga yozmaydi, shuning
     // uchun u yerdagi har qanday yozuv begona (masalan, shu token bilan ishga
-    // tushirilgan boshqa dastur) — o'chiramiz, aks holda menyu noto'g'ri chiqadi.
+    // tushirilgan boshqa dastur) — har bir til variantini ham o'chiramiz.
     await Promise.all(
-      FOREIGN_COMMAND_SCOPES.map((type) =>
-        telegram("deleteMyCommands", { scope: { type } }).catch((err) => {
-          console.error(`[BOT] deleteMyCommands(${type}) failed:`, err.message);
-        })
+      FOREIGN_COMMAND_SCOPES.flatMap((type) =>
+        [null, ...COMMAND_LANGS].map((lang) =>
+          telegram("deleteMyCommands", { scope: { type }, ...(lang ? { language_code: lang } : {}) }).catch((err) => {
+            console.error(`[BOT] deleteMyCommands(${type}${lang ? `/${lang}` : ""}) failed:`, err.message);
+          })
+        )
       )
     );
 
