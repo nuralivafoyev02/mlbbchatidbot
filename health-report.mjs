@@ -385,4 +385,4 @@ function formatBytes(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export { COUNTERS_KEY_PREFIX, LAST_REPORT_KEY };
+export { LAST_REPORT_KEY };

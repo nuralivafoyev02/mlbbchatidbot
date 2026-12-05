@@ -1180,7 +1180,7 @@ function isArenaJwtFor(token, account) {
   } catch {
     claims = null;
   }
-  if (!claims || typeof claims !== "object") return true;
+  if (!claims || typeof claims !== "object") return false;
   const pick = (...keys) => keys.map((k) => claims[k]).find((v) => v !== undefined && v !== null && v !== "");
   const role = pick("roleid", "role_id", "roleId");
   const zone = pick("zoneid", "zone_id", "zoneId");

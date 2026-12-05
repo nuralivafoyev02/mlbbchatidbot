@@ -52,13 +52,14 @@ export {
 function trimBroadcastJobToStorageLimit(job) {
   let candidate = job;
 
-  while (JSON.stringify(candidate).length > MAX_BROADCAST_JOB_BYTES) {
-    const overflow = Math.max(1, candidate.chatIds.length - 1000);
-    const chatIds = candidate.chatIds.slice(0, Math.max(0, candidate.chatIds.length - overflow));
-
-    if (chatIds.length === candidate.chatIds.length) {
-      break;
-    }
+  while (JSON.stringify(candidate).length > MAX_BROADCAST_JOB_BYTES && candidate.chatIds.length > 0) {
+    const currentSize = JSON.stringify(candidate).length;
+    const ratio = MAX_BROADCAST_JOB_BYTES / currentSize;
+    const targetLength = Math.min(
+      candidate.chatIds.length - 1,
+      Math.max(0, Math.floor(candidate.chatIds.length * ratio)),
+    );
+    const chatIds = candidate.chatIds.slice(0, targetLength);
 
     candidate = { ...candidate, chatIds };
   }

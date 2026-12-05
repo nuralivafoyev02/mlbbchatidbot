@@ -119,10 +119,6 @@ export function createUserModeStore(env = {}) {
   };
 }
 
-export function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 export function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -215,17 +211,6 @@ export function createVercelResponse() {
   };
 }
 
-export function createInternalRequest(body, env) {
-  return {
-    method: "POST",
-    headers: {
-      "x-telegram-bot-api-secret-token": String(env?.TELEGRAM_WEBHOOK_SECRET || ""),
-    },
-    query: {},
-    body,
-  };
-}
-
 // Uzoq ishni (to'liq ma'lumot, parolni tiklash) AsyncRunner'ga topshiradi.
 // true — qabul qilindi; false — bot ishni joyida bajaradi.
 export function createLongTaskRunner(env = {}) {
@@ -263,16 +248,6 @@ export async function runVercelHandler(req, env = {}, ctx = null, options = {}) 
   });
 
   return res.toResponse();
-}
-
-export function getChatId(update) {
-  return (
-    update?.message?.chat?.id ||
-    update?.edited_message?.chat?.id ||
-    update?.channel_post?.chat?.id ||
-    update?.edited_channel_post?.chat?.id ||
-    null
-  );
 }
 
 export function isAuthorizedWebhook(request, env) {
