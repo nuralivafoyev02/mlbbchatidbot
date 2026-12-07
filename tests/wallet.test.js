@@ -345,6 +345,7 @@ test("wallet admin: requires login; refund / manual topup / adjust call the RPCs
     wallet_admin_adjust: { ok: false, error: "insufficient_funds", balance: 100 },
   };
   const settings = new Map();
+  const historyQueries = [];
   global.fetch = async (url, options = {}) => {
     const href = String(url);
     if (href.startsWith("https://api.telegram.org/")) {
@@ -357,6 +358,9 @@ test("wallet admin: requires login; refund / manual topup / adjust call the RPCs
       const name = path.slice(5);
       rpcCalls.push({ name, body: JSON.parse(options.body) });
       payload = rpcResults[name] || { ok: true };
+    } else if (path.startsWith("/reseller_service_events")) {
+      historyQueries.push(new URL(href).searchParams);
+      payload = Array.from({ length: 31 }, (_, i) => ({ id: 100 - i, service: "change_email", status: "success" }));
     } else if (path.startsWith("/bot_settings")) {
       if (options.method === "POST") {
         const setting = JSON.parse(options.body);
@@ -454,6 +458,11 @@ test("wallet admin: requires login; refund / manual topup / adjust call the RPCs
     assert.equal(ceSaved.payload.data.price, 33000);
     assert.deepEqual([settings.get("wallet_config").changeEmailPrice, settings.get("wallet_config").deviceLogoutPrice], [33000, 31000]);
     assert.equal((await call("shop_dl_get", { service: "nope" }, cookie)).payload.error, "not_found");
+    assert.equal((await call("shop_dl_history", { service: "change_email" })).status, 401);
+    const history = await call("shop_dl_history", { service: "change_email", status: "error", before: "70" }, cookie);
+    assert.deepEqual([history.payload.ok, history.payload.data.items.length, history.payload.data.hasMore], [true, 30, true]);
+    const q = historyQueries.at(-1);
+    assert.deepEqual([q.get("service"), q.get("status"), q.get("id"), q.get("order")], ["eq.change_email", "eq.error", "lt.70", "id.desc"]);
 
     // Do'kon → xizmatni vaqtincha o'chirish: shu bot kaliti (service_toggles:<bot_id>).
     process.env.JEBRAY_DEVICE_LOGOUT_ENABLED = "true";

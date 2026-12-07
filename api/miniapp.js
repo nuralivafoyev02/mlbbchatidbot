@@ -215,6 +215,8 @@ async function routeAction(action, req, res, body) {
       return handleShopDeviceLogoutSave(req, res, body);
     case "shop_dl_toggle":
       return handleShopDeviceLogoutToggle(req, res, body);
+    case "shop_dl_history":
+      return handleShopDeviceLogoutHistory(req, res, body);
     case "wallet_overview":
       return handleWalletOverview(req, res, body);
     case "wallet_config_save":
