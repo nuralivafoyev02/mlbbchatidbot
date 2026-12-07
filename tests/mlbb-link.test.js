@@ -133,6 +133,10 @@ function installFetch({ supabase, arenaHandler, resellerHandler }) {
         const data = supabase.rpc(name, options.body ? JSON.parse(options.body) : {});
         return new Response(data === null ? "" : JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
       }
+      if (path.startsWith("/reseller_service_events") && options.method === "POST") {
+        (supabase.serviceEvents ||= []).push(JSON.parse(options.body));
+        return jsonResponse([]);
+      }
       if (path.startsWith("/bot_usage_events") && options.method === "POST") {
         (supabase.usageEvents ||= []).push(JSON.parse(options.body));
         return jsonResponse([]);
@@ -741,6 +745,43 @@ test("account app: device logout and change email need enough balance at every p
     const v1 = await callAccount(app, { action: "device_logout", initData, type: "verify-code1", email: "a@example.test", code: "123456" });
     assert.deepEqual([v1.statusCode, v1.body.error], [402, "insufficient_funds"]);
     assert.equal(net.resellerCalls.length, 0);
+  } finally {
+    net.restore();
+  }
+});
+
+test("account app: every device logout step lands in the service journal without secrets", async () => {
+  const supabase = createFakeSupabase();
+  const net = installFetch({
+    supabase,
+    arenaHandler: defaultArenaHandler,
+    resellerHandler: (call) => call.body?.type === "verify-code1"
+      ? new Response(JSON.stringify({ success: false, error: "Wrong verification code" }), { status: 400, headers: { "content-type": "application/json" } })
+      : jsonResponse({ success: true }),
+  });
+  try {
+    const app = loadAccountApp({ deviceLogoutEnabled: true });
+    const userId = 8800403;
+    supabase.setBalance(userId, 90000);
+    supabase.settings.set("wallet_config", { deviceLogoutPrice: 25000 });
+    const initData = signInitData({ id: userId, username: "journal_user", first_name: "Jurnal" });
+
+    await callAccount(app, { action: "device_logout", initData, type: "send-code", email: "a@example.test", password: "Pass1234" });
+    const bad = await callAccount(app, { action: "device_logout", initData, type: "verify-code1", email: "a@example.test", code: "111111" });
+    assert.equal(bad.statusCode, 422);
+    const done = await callAccount(app, { action: "device_logout", initData, type: "verify-code2", email: "a@example.test", code: "222222" });
+    assert.equal(done.statusCode, 200);
+
+    const events = supabase.serviceEvents || [];
+    assert.deepEqual(events.map((e) => [e.service, e.step, e.status]), [
+      ["device_logout", "send-code", "success"],
+      ["device_logout", "verify-code1", "error"],
+      ["device_logout", "verify-code2", "success"],
+    ]);
+    assert.deepEqual([events[1].reason, events[1].http_status, events[1].provider_status, events[1].provider_message], ["wrong_code", 422, 400, "Wrong verification code"]);
+    assert.deepEqual([events[2].amount, events[2].email, events[2].username, events[2].first_name, events[2].user_id], [25000, "a@example.test", "journal_user", "Jurnal", String(userId)]);
+    const raw = JSON.stringify(events);
+    for (const secret of ["Pass1234", "111111", "222222"]) assert.equal(raw.includes(secret), false);
   } finally {
     net.restore();
   }

@@ -2772,6 +2772,18 @@
     .dl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px }
     .dl-chip { padding: 6px 11px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--surface2, rgba(255,255,255,.06)); border: 1px solid var(--card-border); color: var(--text); cursor: pointer }
     .dl-chip:active { transform: scale(.96) }
+    .dl-chip.active { background: var(--accent); border-color: var(--accent); color: #fff }
+    .dlh-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 18px 4px 8px }
+    .dlh-head h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 6px }
+    .dlh-head .dl-chips { margin-top: 0 }
+    .dlh-head .dl-chip { padding: 4px 9px; font-size: 11px }
+    .fm-avatar.dlh-ok { background: rgba(16, 185, 129, 0.15); color: var(--green) }
+    .fm-avatar.dlh-err { background: rgba(239, 68, 68, 0.15); color: var(--red) }
+    .dlh-code { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 5px; flex-shrink: 0; letter-spacing: .3px }
+    .dlh-code.ok { background: rgba(16, 185, 129, 0.15); color: var(--green) }
+    .dlh-code.err { background: rgba(239, 68, 68, 0.15); color: var(--red) }
+    .dlh-empty { text-align: center; color: var(--text2); font-size: 12.5px; padding: 18px 0 }
+    .dlh-more { display: block; width: 100%; margin-top: 4px }
 
     .shop-cat.wallet {
       background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(14, 165, 233, 0.08)), var(--surface);
@@ -3839,6 +3851,16 @@
             </div>
           </div>
           <div class="hint" style="font-size:11px;color:var(--text2);padding:0 4px" id="dlStatsHint"></div>
+          <div class="dlh-head">
+            <h3><i class="bi bi-clock-history"></i> Tarix</h3>
+            <div class="dl-chips" id="dlhFilters">
+              <button class="dl-chip active" data-dlh-filter="">Hammasi</button>
+              <button class="dl-chip" data-dlh-filter="success">Muvaffaqiyatli</button>
+              <button class="dl-chip" data-dlh-filter="error">Xato</button>
+            </div>
+          </div>
+          <div id="dlhList"></div>
+          <button class="dl-chip dlh-more" id="dlhMore" style="display:none" onclick="loadDlHistory(true)">Yana yuklash</button>
           <div style="height:70px"></div>
         </div>
 
@@ -4390,6 +4412,20 @@
       <div id="activeUserActionsList"></div>
       <div class="modal-actions">
         <button class="btn-cancel" onclick="closeActiveUserModal()">Yopish</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Device logout / email almashtirish: tarix yozuvi -->
+  <div class="modal-overlay" id="dlEventModal">
+    <div class="modal">
+      <div class="modal-handle"></div>
+      <h2 id="dlEventTitle" style="margin-bottom:4px">Yozuv</h2>
+      <div id="dlEventStatus" style="margin:0 0 12px"></div>
+      <div class="card" style="margin-bottom:0;padding:6px 14px" id="dlEventInfo"></div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeDlEvent()">Yopish</button>
+        <button class="btn-save" id="dlEventProfileBtn" onclick="openDlEventProfile()"><i class="bi bi-person"></i> Profilni ochish</button>
       </div>
     </div>
   </div>
@@ -8130,7 +8166,7 @@
 
       // Do'kon bosh sahifasi (ikkala karta) yoki ochiq ekran yangilanadi.
       function loadDeviceLogout() {
-        if (dlView) return loadDlService(dlService);
+        if (dlView) { loadDlHistory(false); return loadDlService(dlService); }
         loadDlService("device_logout");
         loadDlService("change_email");
       }
@@ -8152,8 +8188,149 @@
         updateShopFab();
         if (open) renderDeviceLogout();
       }
-      function openDeviceLogout() { hapticLight(); showDlView(true, "device_logout"); loadDlService("device_logout"); }
-      function openChangeEmail() { hapticLight(); showDlView(true, "change_email"); loadDlService("change_email"); }
+      function openDeviceLogout() { hapticLight(); showDlView(true, "device_logout"); loadDlService("device_logout"); resetDlHistory(); }
+      function openChangeEmail() { hapticLight(); showDlView(true, "change_email"); loadDlService("change_email"); resetDlHistory(); }
+
+      // ---- Tarix (reseller_service_events) ----
+      var DLH_STEPS = {
+        "send-code": "Kod yuborish", "verify-code1": "1-kod", "verify-code2": "2-kod (yakuniy)", cancel: "Bekor qilish",
+        start: "Boshlash", login: "Kirish kodi", verify_code_old: "Eski email kodi", set_new_email: "Yangi email", confirm: "Tasdiqlash (yakuniy)"
+      };
+      var DLH_REASONS = {
+        wrong_code: "Kod noto'g'ri", invalid_code: "Kod formati noto'g'ri", invalid_email: "Email noto'g'ri", invalid_new_email: "Yangi email noto'g'ri",
+        invalid_password: "Parol noto'g'ri", invalid_input: "Noto'g'ri ma'lumot", insufficient_funds: "Balans yetarli emas", charge_failed: "Pul yechilmadi",
+        charge_refund_failed: "Pul qaytarilmadi!", rate_limited: "Juda tez-tez", code_send_failed: "Kod yuborilmadi", account_not_found: "Akkaunt topilmadi",
+        email_taken: "Email band", session_expired: "Sessiya tugagan", account_banned: "Akkaunt bloklangan", attempts_exceeded: "Urinishlar tugadi",
+        not_configured: "Sozlanmagan", maintenance: "Texnik ishlar", provider_disabled: "Provayder o'chirgan", provider_auth: "API kalit muammosi",
+        provider_unreachable: "Provayder ulanmayapti", insufficient_balance: "Jebray balansi yetmaydi", timeout: "Vaqt tugadi", network: "Tarmoq xatosi",
+        result_unknown: "Natija noma'lum", service_unavailable: "Xizmat ishlamayapti", service_paused: "Xizmat o'chirilgan", not_available: "Mavjud emas",
+        exception: "Server xatosi"
+      };
+      var dlhItems = [];
+      var dlhFilter = "";
+      var dlhSeq = 0;
+      var dlhHasMore = false;
+      var dlhCurrent = null;
+
+      function dlhName(e) {
+        var name = e.first_name || "";
+        if (e.username) name = name ? name + " (@" + e.username + ")" : "@" + e.username;
+        return name || "ID " + e.user_id;
+      }
+      function dlhCode(e) {
+        if (e.status === "success") return '<span class="dlh-code ok">' + (e.http_status || 200) + "</span>";
+        return '<span class="dlh-code err">' + esc(e.provider_status || e.http_status || "ERR") + "</span>";
+      }
+      function dlhEmails(e) {
+        if (e.new_email && e.email) return e.email + " → " + e.new_email;
+        return e.email || e.new_email || "—";
+      }
+
+      function renderDlHistory() {
+        var list = document.getElementById("dlhList");
+        if (!dlhItems.length) {
+          list.innerHTML = '<div class="dlh-empty">Hali yozuv yo\'q</div>';
+        } else {
+          list.innerHTML = dlhItems.map(function (e, i) {
+            var ok = e.status === "success";
+            var label = ok ? (DLH_STEPS[e.step] || e.step || "OK") : (DLH_REASONS[e.reason] || e.reason || "Xato");
+            return '<div class="fm-item" data-dlh="' + i + '">' +
+              '<div class="fm-avatar ' + (ok ? "dlh-ok" : "dlh-err") + '"><i class="bi bi-' + (ok ? "check2" : "x-lg") + '"></i></div>' +
+              '<div class="fm-body"><div class="fm-email">' + esc(dlhName(e)) + "</div>" +
+              '<div class="fm-meta">' + esc(label) + " · " + esc(dlhEmails(e)) + "</div>" +
+              '<div class="fm-meta">' + esc(wlTime(e.created_at)) + (ok ? "" : " · " + esc(DLH_STEPS[e.step] || e.step || "")) + "</div></div>" +
+              dlhCode(e) + "</div>";
+          }).join("");
+          list.querySelectorAll("[data-dlh]").forEach(function (el) {
+            el.addEventListener("click", function () { openDlEvent(Number(el.getAttribute("data-dlh"))); });
+          });
+        }
+        document.getElementById("dlhMore").style.display = dlhHasMore ? "block" : "none";
+      }
+
+      function loadDlHistory(more) {
+        var service = dlService;
+        var seq = ++dlhSeq;
+        var params = { service: service };
+        if (dlhFilter) params.status = dlhFilter;
+        if (more && dlhItems.length) params.before = dlhItems[dlhItems.length - 1].id;
+        var btn = document.getElementById("dlhMore");
+        btn.disabled = true;
+        return api("shop_dl_history", params).then(function (result) {
+          btn.disabled = false;
+          if (seq !== dlhSeq || service !== dlService) return;
+          if (!result.ok || !result.data) {
+            document.getElementById("dlhList").innerHTML = '<div class="dlh-empty">Tarixni yuklab bo\'lmadi' + (result.message ? ": " + esc(result.message) : "") + "</div>";
+            return;
+          }
+          dlhItems = more ? dlhItems.concat(result.data.items || []) : (result.data.items || []);
+          dlhHasMore = Boolean(result.data.hasMore);
+          renderDlHistory();
+        }).catch(function () {
+          btn.disabled = false;
+          if (seq === dlhSeq) document.getElementById("dlhList").innerHTML = '<div class="dlh-empty">Server bilan bog\'lanishda xatolik</div>';
+        });
+      }
+      window.loadDlHistory = loadDlHistory;
+
+      function resetDlHistory() {
+        dlhItems = [];
+        dlhHasMore = false;
+        document.getElementById("dlhList").innerHTML = '<div class="dlh-empty">Yuklanmoqda...</div>';
+        document.getElementById("dlhMore").style.display = "none";
+        loadDlHistory(false);
+      }
+
+      document.getElementById("dlhFilters").addEventListener("click", function (ev) {
+        var chip = ev.target.closest("[data-dlh-filter]");
+        if (!chip) return;
+        hapticLight();
+        dlhFilter = chip.getAttribute("data-dlh-filter");
+        this.querySelectorAll("[data-dlh-filter]").forEach(function (c) { c.classList.toggle("active", c === chip); });
+        resetDlHistory();
+      });
+
+      function openDlEvent(index) {
+        var e = dlhItems[index];
+        if (!e) return;
+        hapticLight();
+        dlhCurrent = e;
+        var ok = e.status === "success";
+        document.getElementById("dlEventTitle").textContent = dlhName(e);
+        document.getElementById("dlEventStatus").innerHTML = '<span class="fm-status ' + (ok ? "available" : "sold") + '">' + (ok ? "Muvaffaqiyatli" : "Xato") + "</span> " + dlhCode(e);
+        var info = "";
+        info += detailRow("bi-person", "Foydalanuvchi", esc(dlhName(e)));
+        info += detailRow("bi-hash", "User ID", esc(e.user_id), e.user_id);
+        info += detailRow("bi-grid", "Xizmat", esc(DL_SERVICES[e.service] ? DL_SERVICES[e.service].title : e.service));
+        info += detailRow("bi-signpost-split", "Bosqich", esc(DLH_STEPS[e.step] || e.step || "—"));
+        if (e.email) info += detailRow("bi-envelope", e.new_email ? "Eski email" : "Email", esc(e.email), e.email);
+        if (e.new_email) info += detailRow("bi-envelope-arrow-up", "Yangi email", esc(e.new_email), e.new_email);
+        info += detailRow("bi-activity", "Holat", esc(ok ? "success" : (DLH_REASONS[e.reason] || "Xato") + (e.reason ? " (" + e.reason + ")" : "")));
+        info += detailRow("bi-hdd-network", "Bizning javob", esc("HTTP " + (e.http_status || "—")));
+        if (e.provider_status) info += detailRow("bi-cloud", "Jebray HTTP", esc(e.provider_status));
+        if (e.provider_message) info += detailRow("bi-chat-left-text", "Jebray javobi", esc(e.provider_message), e.provider_message);
+        if (e.amount) info += detailRow("bi-cash-coin", "Yechildi", esc(formatSom(e.amount)));
+        info += detailRow("bi-clock", "Vaqt", esc(new Date(e.created_at).toLocaleString("uz-UZ")));
+        var infoEl = document.getElementById("dlEventInfo");
+        infoEl.innerHTML = info;
+        infoEl.querySelectorAll(".fm-copy").forEach(function (b) {
+          b.addEventListener("click", function () { copyText(b.getAttribute("data-copy")); });
+        });
+        document.getElementById("dlEventModal").classList.add("open");
+      }
+      function closeDlEvent() { document.getElementById("dlEventModal").classList.remove("open"); }
+      function openDlEventProfile() {
+        if (!dlhCurrent) return;
+        hapticLight();
+        var userId = dlhCurrent.user_id;
+        closeDlEvent();
+        openUser(userId);
+      }
+      window.closeDlEvent = closeDlEvent;
+      window.openDlEventProfile = openDlEventProfile;
+      document.getElementById("dlEventModal").addEventListener("click", function (ev) {
+        if (ev.target === ev.currentTarget) { hapticLight(); closeDlEvent(); }
+      });
       function closeDeviceLogout() { hapticLight(); showDlView(false); }
       window.openDeviceLogout = openDeviceLogout;
       window.openChangeEmail = openChangeEmail;

@@ -1568,6 +1568,35 @@ async function handleShopDeviceLogoutGet(req, res, body) {
   }
 }
 
+// Tarix (034_reseller_service_events): eng yangisi birinchi, 30 tadan;
+// "before" — oldingi sahifaning eng kichik id'si (keyingi sahifa uchun).
+const SHOP_DL_HISTORY_PAGE = 30;
+const SHOP_DL_HISTORY_FIELDS = "id,service,step,status,reason,http_status,provider_status,provider_message,user_id,username,first_name,email,new_email,amount,created_at";
+
+async function handleShopDeviceLogoutHistory(req, res, body) {
+  if (!(await requireAuth(req, res))) return;
+  const svc = resellerService(body);
+  if (!svc) return walletError(res, "not_found");
+  const before = /^\d{1,18}$/.test(String(body.before ?? "")) ? String(body.before) : null;
+  const status = body.status === "success" || body.status === "error" ? body.status : null;
+  const params = new URLSearchParams({
+    select: SHOP_DL_HISTORY_FIELDS,
+    service: `eq.${svc.name}`,
+    order: "id.desc",
+    limit: String(SHOP_DL_HISTORY_PAGE + 1),
+  });
+  if (before) params.append("id", `lt.${before}`);
+  if (status) params.append("status", `eq.${status}`);
+  try {
+    const rows = await supabaseRequest(`/reseller_service_events?${params}`);
+    const list = Array.isArray(rows) ? rows : [];
+    const items = list.slice(0, SHOP_DL_HISTORY_PAGE);
+    return json(res, 200, { ok: true, data: { items, hasMore: list.length > SHOP_DL_HISTORY_PAGE } });
+  } catch (e) {
+    return walletFailure(res, "DL_HISTORY", e);
+  }
+}
+
 async function handleShopDeviceLogoutSave(req, res, body) {
   if (!(await requireAuth(req, res))) return;
   const svc = resellerService(body);

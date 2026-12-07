@@ -143,7 +143,7 @@ module.exports = async function handler(req, res) {
       case "logout":
         return await handleLogout(res, ctx);
       case "device_logout":
-        return await handleDeviceLogout(res, ctx);
+        return await withServiceJournal("device_logout", res, ctx, handleDeviceLogout);
       // Qurilmalardan chiqish sahifasi uchun yengil bootstrap (akkauntlar/Arena yo'q).
       case "dl_bootstrap":
         return await handleDeviceLogoutBootstrap(res, ctx);
@@ -151,7 +151,7 @@ module.exports = async function handler(req, res) {
       case "ce_bootstrap":
         return await handleChangeEmailBootstrap(res, ctx);
       case "change_email":
-        return await handleChangeEmail(res, ctx);
+        return await withServiceJournal("change_email", res, ctx, handleChangeEmail);
       // Shaxsiy kabinet (?view=cabinet)
       case "cabinet":
         return await handleCabinet(res, ctx);
@@ -321,6 +321,69 @@ function deviceLogoutNote(base, email) {
 
 // Admin panel → "Bugun jami tekshirishlar" va kunlik hisobot bot_usage_events
 // dan sanaydi — muvaffaqiyatli chiqish action=device_logout bo'lib yoziladi.
+// ---------------------------------------------------------------------------
+// Device logout / email almashtirish jurnali (034_reseller_service_events).
+// Handler javobi avval yoziladi, keyin jurnalga qator qo'shiladi va shundan
+// keyingina mijozga yuboriladi (Vercel javobdan keyin funksiyani to'xtatadi).
+// Handler provayder tafsilotini ctx.journal ga qo'yadi. Parol va kod yozilmaydi.
+// ---------------------------------------------------------------------------
+const JOURNAL_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function journalEmail(value) {
+  const text = String(value || "").trim();
+  return JOURNAL_EMAIL_RE.test(text) ? text.slice(0, 254) : null;
+}
+
+async function withServiceJournal(service, res, ctx, handler) {
+  const captured = { status: 200, headers: [], body: undefined, sent: false };
+  const proxy = {
+    status(code) { captured.status = code; return proxy; },
+    setHeader(name, value) { captured.headers.push([name, value]); return proxy; },
+    send(body) { captured.body = body; captured.sent = true; return proxy; },
+  };
+  const journal = {};
+  let thrown = null;
+  try {
+    await handler(proxy, { ...ctx, journal });
+  } catch (error) {
+    thrown = error;
+  }
+
+  await logServiceEvent(ctx, service, journal, thrown ? { status: 500, body: null, thrown } : captured);
+
+  if (thrown) throw thrown;
+  for (const [name, value] of captured.headers) res.setHeader(name, value);
+  res.status(captured.status);
+  return captured.sent ? res.send(captured.body) : res.end();
+}
+
+async function logServiceEvent({ config, user, body }, service, journal, outcome) {
+  try {
+    const payload = outcome.body ? safeJsonParse(String(outcome.body)) || {} : {};
+    const ok = !outcome.thrown && outcome.status < 400 && payload.ok !== false;
+    const step = String((service === "device_logout" ? body.type : body.step) || "").slice(0, 32);
+    const message = journal.providerMessage ? String(journal.providerMessage).slice(0, 300) : null;
+    const row = {
+      service,
+      step,
+      status: ok ? "success" : "error",
+      reason: ok ? null : String(journal.reason || payload.error || (outcome.thrown ? "exception" : "unknown")).slice(0, 64),
+      http_status: outcome.status,
+      provider_status: Number.isInteger(journal.providerStatus) ? journal.providerStatus : null,
+      provider_message: message,
+      user_id: String(user.id),
+      username: user.username ? String(user.username).slice(0, 64) : null,
+      first_name: user.first_name ? String(user.first_name).slice(0, 128) : null,
+      email: journalEmail(journal.email || body.email),
+      new_email: journalEmail(journal.newEmail || body.emailNew),
+      amount: ok && Number.isFinite(Number(payload.chargedAmount)) ? Number(payload.chargedAmount) : null,
+    };
+    await supabaseRequest(config, "/reseller_service_events", { method: "POST", prefer: "return=minimal", body: row });
+  } catch (error) {
+    console.error("[SERVICE_JOURNAL]", service, error?.message);
+  }
+}
+
 async function logResellerUsage(config, user, action) {
   try {
     await supabaseRequest(config, "/bot_usage_events", {
@@ -364,7 +427,7 @@ async function notifyDeviceLogoutDone(config, user, { email, price, balance }) {
 
 // Jebray faqat Moonton email + parol bilan ishlaydi — kabinetdagi akkaunt shart
 // emas. rowId kelsa (eski "Mening akkauntim" oqimi) — u shu userniki bo'lishi kerak.
-async function handleDeviceLogout(res, { config, user, body }) {
+async function handleDeviceLogout(res, { config, user, body, journal = {} }) {
   if (!config.deviceLogoutEnabled) {
     return json(res, 404, { ok: false, error: "not_available" });
   }
@@ -446,6 +509,7 @@ async function handleDeviceLogout(res, { config, user, body }) {
     } catch (error) {
       const reason = error instanceof JebrayResellerError ? error.reason : "service_unavailable";
       const details = { email: input.email, price, status: error?.status || "" };
+      Object.assign(journal, { reason, providerStatus: error?.status, providerMessage: error?.detail });
       if (isFinal && reason !== "result_unknown") {
         let refund = null;
         try {
@@ -581,7 +645,7 @@ const CHANGE_EMAIL_STATUS = {
   service_unavailable: 502,
 };
 
-async function handleChangeEmail(res, { config, user, body }) {
+async function handleChangeEmail(res, { config, user, body, journal = {} }) {
   if (!config.changeEmailEnabled) {
     return json(res, 404, { ok: false, error: "not_available" });
   }
@@ -653,6 +717,7 @@ async function handleChangeEmail(res, { config, user, body }) {
 
       const oldEmail = result.oldEmail || shownOld;
       const newEmail = result.newEmail || shownNew;
+      Object.assign(journal, { email: oldEmail, newEmail });
       await Promise.allSettled([
         notifyChangeEmailDone(config, user, { oldEmail, newEmail, price, balance: chargedBalance }),
         logResellerUsage(config, user, "change_email"),
@@ -668,6 +733,7 @@ async function handleChangeEmail(res, { config, user, body }) {
     } catch (error) {
       const reason = error instanceof JebrayResellerError ? error.reason : "service_unavailable";
       const details = { email: shownOld, emailNew: shownNew, price, status: error?.status || "" };
+      Object.assign(journal, { reason, providerStatus: error?.status, providerMessage: error?.detail });
       if (isFinal && reason !== "result_unknown") {
         let refund = null;
         try {
