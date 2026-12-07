@@ -288,34 +288,6 @@
       .slide-from-right, .slide-from-left { animation: none }
     }
 
-    /* ------------------------------------------------------------ yuklanish ekrani */
-    .loader {
-      position: fixed; inset: 0; z-index: 35; display: grid; place-items: center; padding: 24px;
-      background: radial-gradient(circle at 50% 36%, rgba(109, 106, 248, .24), transparent 62%), var(--bg);
-      transition: opacity .35s ease, visibility .35s;
-    }
-    .loader.done { opacity: 0; visibility: hidden; pointer-events: none; }
-    .ld-box { width: 100%; max-width: 320px; text-align: center; }
-    .ld-orb { position: relative; width: 132px; height: 132px; margin: 0 auto 28px; }
-    .ld-ring { position: absolute; inset: 0; border-radius: 50%; border: 3px solid transparent; border-top-color: var(--accent2); border-right-color: rgba(155, 107, 255, .35); animation: spin 1.1s linear infinite; }
-    .ld-ring.r2 { inset: 14px; border-top-color: var(--green); border-right-color: transparent; border-left-color: rgba(25, 195, 125, .3); animation-duration: 1.7s; animation-direction: reverse; }
-    .ld-core {
-      position: absolute; inset: 32px; border-radius: 22px; display: grid; place-items: center; font-size: 30px; color: #fff;
-      background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 12px 40px rgba(109, 106, 248, .45);
-      animation: ldPulse 1.6s ease-in-out infinite;
-    }
-    .ld-title { font-size: 18px; font-weight: 800; }
-    .ld-text { position: relative; height: 22px; margin-top: 8px; overflow: hidden; color: var(--text2); font-size: 14px; }
-    .ld-text span { position: absolute; left: 0; right: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: ldTextIn .45s cubic-bezier(.22, .8, .3, 1) both; }
-    .ld-text span.out { animation: ldTextOut .35s ease both; }
-    .ld-bar { width: 180px; height: 4px; border-radius: 99px; margin: 22px auto 0; background: var(--card-strong); overflow: hidden; }
-    .ld-bar i { display: block; width: 40%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--green)); animation: ldBar 1.3s ease-in-out infinite; }
-    @keyframes spin { to { transform: rotate(360deg) } }
-    @keyframes ldPulse { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.07) } }
-    @keyframes ldTextIn { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }
-    @keyframes ldTextOut { from { opacity: 1; transform: none } to { opacity: 0; transform: translateY(-12px) } }
-    @keyframes ldBar { 0% { transform: translateX(-110%) } 100% { transform: translateX(260%) } }
-
     /* Amal bajarilguncha tugma ichida spinner */
     .btn.busy { position: relative; color: transparent !important; pointer-events: none; }
     .btn.busy::after {
@@ -329,8 +301,7 @@
       border: 2px solid rgba(255, 255, 255, .2); border-top-color: var(--text); animation: spin .7s linear infinite;
     }
     @media (prefers-reduced-motion: reduce) {
-      .ld-core, .ld-text span, .ld-text span.out { animation: none; }
-      .ld-ring, .ld-bar i, .btn.busy::after, .switch.busy::before { animation-duration: 2s; }
+      .btn.busy::after, .switch.busy::before { animation-duration: 2s; }
     }
 
     .skeleton { border-radius: 14px; height: 64px; margin-bottom: 8px; background: linear-gradient(90deg, var(--card) 25%, var(--card-strong) 50%, var(--card) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
@@ -382,14 +353,8 @@
   </style>
 </head>
 <body>
-  <div class="loader" id="loader" role="status" aria-live="polite">
-    <div class="ld-box">
-      <div class="ld-orb"><div class="ld-ring"></div><div class="ld-ring r2"></div><div class="ld-core"><i class="bi bi-controller" aria-hidden="true"></i></div></div>
-      <div class="ld-title" id="ldTitle">Mobile Legends</div>
-      <div class="ld-text" id="ldText"></div>
-      <div class="ld-bar"><i></i></div>
-    </div>
-  </div>
+  <div class="bootlog" id="bootLog" data-kind="account" data-title="Mobile Legends"></div>
+  <script>window.mlbbBoot && mlbbBoot.start();</script>
   <div id="app"></div>
   <nav class="nav hidden" id="nav"></nav>
   <div id="sheetRoot"></div>
@@ -517,46 +482,10 @@
 
       function L(key) { return (I18N[state.lang] || I18N.uz)[key] || I18N.en[key] || key; }
 
-      // ---- yuklanish ekrani: aylanuvchi halqalar + almashib turadigan matnlar.
-      // Til bootstrap'gacha noma'lum — Telegram'dagi tildan taxmin qilinadi.
-      var ldTimer = null;
-      var ldIndex = 0;
-      var ldLangKnown = false;
-      function ldLang() {
-        if (ldLangKnown) return state.lang;
-        var code = String((tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.language_code) || "").slice(0, 2);
-        return I18N[code] ? code : "uz";
-      }
-      function ldT(key) { return (I18N[ldLang()] || I18N.uz)[key] || I18N.en[key]; }
-      function ldNext() {
-        var box = document.getElementById("ldText");
-        var texts = ldT("ld_texts");
-        var old = box.querySelector("span:not(.out)");
-        if (old) {
-          old.classList.add("out");
-          setTimeout(function () { if (old.parentNode) old.parentNode.removeChild(old); }, 350);
-        }
-        var span = document.createElement("span");
-        span.textContent = texts[ldIndex % texts.length];
-        // Oxirgi matn ("Deyarli tayyor") qayta-qayta aylanmasin — undan oldingilari aylanadi.
-        ldIndex = ldIndex + 1 >= texts.length ? 1 : ldIndex + 1;
-        box.appendChild(span);
-      }
-      function showLoader() {
-        var loader = document.getElementById("loader");
-        document.getElementById("ldTitle").textContent = ldT("ld_title");
-        loader.classList.remove("done");
-        if (ldTimer) return;
-        ldIndex = 0;
-        document.getElementById("ldText").innerHTML = "";
-        ldNext();
-        ldTimer = setInterval(ldNext, 1800);
-      }
-      function hideLoader() {
-        document.getElementById("loader").classList.add("done");
-        clearInterval(ldTimer);
-        ldTimer = null;
-      }
+      // ---- yuklanish ekrani: log qatorlari (api/_boot-log.js, tg-shell qo'shadi).
+      // Faqat birinchi ochilishda; keyingi yuklanishlarda skeleton ko'rinadi.
+      function showLoader() { if (window.mlbbBoot) mlbbBoot.start("account"); }
+      function hideLoader(ok) { if (window.mlbbBoot) (ok === false ? mlbbBoot.fail() : mlbbBoot.done()); }
 
       // Tugma ichida spinner (amal tugaguncha qayta bosilmaydi).
       function setBusy(el, on) {
@@ -729,7 +658,7 @@
           var btn = app.querySelector('[data-state-action="' + i + '"]');
           btn.addEventListener("click", function () { a.onClick(btn); });
         });
-        hideLoader();
+        hideLoader(false);
       }
 
       function renderSkeleton(count) {
@@ -1361,8 +1290,6 @@
         api("bootstrap").then(function (result) {
           if (!result.ok) return handleError(result, boot);
           state.lang = I18N[result.lang] ? result.lang : "uz";
-          ldLangKnown = true;
-          document.getElementById("ldTitle").textContent = L("ld_title");
           state.botUsername = result.botUsername;
           state.deviceLogoutEnabled = Boolean(result.deviceLogoutEnabled);
           state.accounts = result.accounts || [];

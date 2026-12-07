@@ -337,37 +337,6 @@
     html.no-motion .spinner { animation: spin .8s linear infinite !important; }
     html.no-motion .btn.busy::after, html.no-motion .link-btn.busy::after { animation: spin .7s linear infinite !important; }
     html.no-motion .lang-opt.loading::after { animation: spin .7s linear infinite !important; }
-    html.no-motion .ld-ring { animation: spin 1.1s linear infinite !important; }
-
-    /* ------------------------------------------------------------ yuklanish ekrani */
-    .loader {
-      position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px;
-      background: radial-gradient(circle at 50% 36%, rgba(99, 102, 241, .22), transparent 62%), var(--bg);
-      transition: opacity .3s ease, visibility .3s;
-    }
-    .loader.done { opacity: 0; visibility: hidden; pointer-events: none; }
-    .ld-box { width: 100%; max-width: 320px; text-align: center; }
-    .ld-orb { position: relative; width: 120px; height: 120px; margin: 0 auto 26px; }
-    .ld-ring { position: absolute; inset: 0; border-radius: 50%; border: 3px solid transparent; border-top-color: var(--accent2); border-right-color: rgba(139, 92, 246, .35); animation: spin 1.1s linear infinite; }
-    .ld-ring.r2 { inset: 13px; border-top-color: var(--green); border-right-color: transparent; border-left-color: rgba(16, 185, 129, .3); animation-duration: 1.7s; animation-direction: reverse; }
-    .ld-core {
-      position: absolute; inset: 30px; border-radius: 20px; display: grid; place-items: center; font-size: 26px; color: #fff;
-      background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 12px 40px rgba(99, 102, 241, .45);
-      animation: ldPulse 1.6s ease-in-out infinite;
-    }
-    .ld-title { font-size: 17px; font-weight: 800; }
-    .ld-text { position: relative; height: 22px; margin-top: 8px; overflow: hidden; color: var(--text2); font-size: 13.5px; }
-    .ld-text span { position: absolute; left: 0; right: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: ldTextIn .45s cubic-bezier(.22, .8, .3, 1) both; }
-    .ld-text span.out { animation: ldTextOut .35s ease both; }
-    .ld-bar { width: 170px; height: 4px; border-radius: 99px; margin: 20px auto 0; background: var(--surface2); overflow: hidden; }
-    .ld-bar i { display: block; width: 40%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--green)); animation: ldBar 1.3s ease-in-out infinite; }
-    @keyframes ldPulse { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.07) } }
-    @keyframes ldTextIn { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }
-    @keyframes ldTextOut { from { opacity: 1; transform: none } to { opacity: 0; transform: translateY(-12px) } }
-    @keyframes ldBar { 0% { transform: translateX(-110%) } 100% { transform: translateX(260%) } }
-    @media (prefers-reduced-motion: reduce) {
-      .ld-core, .ld-text span, .ld-text span.out, .ld-ring, .ld-bar i { animation: none; }
-    }
 
     /* Tasdiqlash oynasi (brauzer/Telegram alert o'rniga) */
     .dlg-backdrop {
@@ -782,14 +751,8 @@
 </head>
 <body>
   <div class="bg-wrap" aria-hidden="true"><div class="bg-blob"></div><div class="bg-blob"></div></div>
-  <div class="loader" id="loader" role="status" aria-live="polite">
-    <div class="ld-box">
-      <div class="ld-orb"><div class="ld-ring"></div><div class="ld-ring r2"></div><div class="ld-core"><i class="bi bi-person-badge" aria-hidden="true"></i></div></div>
-      <div class="ld-title" id="ldTitle"></div>
-      <div class="ld-text" id="ldText"></div>
-      <div class="ld-bar"><i></i></div>
-    </div>
-  </div>
+  <div class="bootlog" id="bootLog" data-kind="cabinet" data-title="Shaxsiy kabinet"></div>
+  <script>window.mlbbBoot && mlbbBoot.start();</script>
   <header id="head"></header>
   <div id="app"></div>
   <div class="dock hidden" id="dock"><nav class="nav" id="nav"></nav><button class="dock-side" id="dockSide"></button></div>
@@ -3032,44 +2995,9 @@
         });
       }
 
-      // ---- yuklanish ekrani: aylanuvchi halqalar + almashib turadigan matnlar.
-      // Til serverdan kelguncha noma'lum — Telegram tilidan taxmin qilinadi.
-      var ldTimer = null;
-      var ldIndex = 0;
-      function ldLang() {
-        if (state.data) return state.lang;
-        var code = String((tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.language_code) || "").slice(0, 2);
-        return I18N[code] ? code : "uz";
-      }
-      function ldT(key) { return (I18N[ldLang()] || I18N.uz)[key]; }
-      function ldNext() {
-        var box = document.getElementById("ldText");
-        var texts = ldT("ld_texts");
-        var old = box.querySelector("span:not(.out)");
-        if (old) {
-          old.classList.add("out");
-          setTimeout(function () { if (old.parentNode) old.parentNode.removeChild(old); }, 350);
-        }
-        var span = document.createElement("span");
-        span.textContent = texts[ldIndex % texts.length];
-        // Oxirgi matn ("Deyarli tayyor") qayta-qayta aylanmasin — undan oldingilari aylanadi.
-        ldIndex = ldIndex + 1 >= texts.length ? 1 : ldIndex + 1;
-        box.appendChild(span);
-      }
-      function showLoader() {
-        document.getElementById("ldTitle").textContent = ldT("ld_title");
-        document.getElementById("loader").classList.remove("done");
-        if (ldTimer) return;
-        ldIndex = 0;
-        document.getElementById("ldText").innerHTML = "";
-        ldNext();
-        ldTimer = setInterval(ldNext, 1600);
-      }
-      function hideLoader() {
-        document.getElementById("loader").classList.add("done");
-        clearInterval(ldTimer);
-        ldTimer = null;
-      }
+      // ---- yuklanish ekrani: log qatorlari (api/_boot-log.js, tg-shell qo'shadi).
+      function showLoader() { if (window.mlbbBoot) mlbbBoot.start("cabinet"); }
+      function hideLoader(ok) { if (window.mlbbBoot) (ok === false ? mlbbBoot.fail() : mlbbBoot.done()); }
 
       // ---------------------------------------------------------------- boot
       function renderState(iconName, title, text, action) {
@@ -3091,7 +3019,7 @@
 
         showLoader();
         api("cabinet").then(function (result) {
-          hideLoader();
+          hideLoader(Boolean(result.ok) || result.error === "launch_expired");
           if (result.error === "launch_expired") {
             renderState("clock-history", L("launch_expired_title"), L("launch_expired_text"));
             return;

@@ -1759,101 +1759,6 @@
       }
     }
 
-    /* Boot loader — creative MLBB-style animation */
-    .boot-spinner {
-      position: fixed;
-      inset: 0;
-      z-index: 200;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 22px;
-      background: radial-gradient(circle at 50% 42%, rgba(99, 102, 241, 0.14), var(--bg) 62%);
-      transition: opacity .35s
-    }
-
-    .boot-spinner.hide {
-      opacity: 0;
-      pointer-events: none
-    }
-
-    .boot-loader {
-      position: relative;
-      width: 88px;
-      height: 88px
-    }
-
-    /* Aylanuvchi gradient halqa */
-    .boot-loader::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      background: conic-gradient(from 0deg, transparent 0 28%, var(--accent) 58%, var(--accent3) 86%, transparent 100%);
-      -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
-      mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
-      animation: bootSpin 1.1s linear infinite
-    }
-
-    /* Markaziy pulslovchi romb (MLBB emblema uslubida) */
-    .boot-loader::after {
-      content: "";
-      position: absolute;
-      inset: 25px;
-      border-radius: 14px;
-      background: linear-gradient(135deg, var(--accent), var(--accent2));
-      box-shadow: 0 0 24px rgba(99, 102, 241, .65);
-      transform: rotate(45deg);
-      animation: bootPulse 1.3s ease-in-out infinite
-    }
-
-    /* Orbitadagi zarracha */
-    .boot-orbit {
-      position: absolute;
-      inset: 0;
-      animation: bootSpin 2.3s linear infinite reverse
-    }
-
-    .boot-orbit i {
-      position: absolute;
-      top: -3px;
-      left: 50%;
-      width: 8px;
-      height: 8px;
-      margin-left: -4px;
-      border-radius: 50%;
-      background: var(--accent3);
-      box-shadow: 0 0 12px var(--accent3)
-    }
-
-    .boot-text {
-      font-size: 13px;
-      font-weight: 600;
-      letter-spacing: 3px;
-      text-transform: uppercase;
-      background: linear-gradient(90deg, var(--accent3) 0%, #fff 50%, var(--accent3) 100%);
-      background-size: 200% 100%;
-      -webkit-background-clip: text;
-      background-clip: text;
-      -webkit-text-fill-color: transparent;
-      color: transparent;
-      animation: bootShimmer 1.8s linear infinite
-    }
-
-    @keyframes bootSpin {
-      to { transform: rotate(360deg) }
-    }
-
-    @keyframes bootPulse {
-      0%, 100% { transform: rotate(45deg) scale(.9); opacity: .85 }
-      50% { transform: rotate(45deg) scale(1.08); opacity: 1 }
-    }
-
-    @keyframes bootShimmer {
-      to { background-position: -200% 0 }
-    }
-
     /* Skeleton placeholder */
     .skeleton {
       background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, rgba(255, 255, 255, 0.08) 50%, rgba(255, 255, 255, 0.04) 75%);
@@ -3570,12 +3475,8 @@
   </div>
 
   <!-- Boot Spinner -->
-  <div class="boot-spinner" id="bootSpinner">
-    <div class="boot-loader">
-      <div class="boot-orbit"><i></i></div>
-    </div>
-    <div class="boot-text">MLBB Admin</div>
-  </div>
+  <div class="bootlog" id="bootLog" data-kind="admin" data-title="MLBB Admin"></div>
+  <script>window.mlbbBoot && mlbbBoot.start();</script>
 
   <!-- Login Screen -->
   <div class="login-screen hidden" id="loginScreen">
@@ -4849,14 +4750,9 @@
       ----------------------------------------------------------------------- */
       // Fullscreen + safe area o'rnashguncha ochilish ekrani turadi — aks holda
       // kontent ochilgan zahoti pastga sakrab tushadi (api/_tg-shell.js).
-      function dismissBoot() {
-        var ready = window.tgShellReady || Promise.resolve();
-        ready.then(function () {
-          var boot = document.getElementById("bootSpinner");
-          if (boot) boot.classList.add("hide");
-          // opacity:0 bo'lsa ham cheksiz animatsiyalar GPU'da aylanib turaveradi — DOMdan olib tashlaymiz.
-          setTimeout(function () { if (boot) boot.remove(); }, 400);
-        });
+      // Log qatorli yuklanish ekrani (api/_boot-log.js) — safe area o'rnashgach so'nadi.
+      function dismissBoot(ok) {
+        if (window.mlbbBoot) (ok === false ? mlbbBoot.fail() : mlbbBoot.done());
       }
 
       api("get_stats").then(function (result) {
@@ -4869,7 +4765,7 @@
           document.getElementById("loginScreen").classList.remove("hidden");
         }
       }).catch(function () {
-        dismissBoot();
+        dismissBoot(false);
         document.getElementById("loginScreen").classList.remove("hidden");
       });
 

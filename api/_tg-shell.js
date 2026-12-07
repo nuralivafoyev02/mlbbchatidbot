@@ -24,6 +24,7 @@
 // ---------------------------------------------------------------------------
 
 const { buildSnowCss, buildSnowScript } = require("./_snow.js");
+const { buildBootLogCss, buildBootLogScript } = require("./_boot-log.js");
 
 const SHELL_MARKER = "<!-- tg-shell -->";
 // Fullscreen javobi kelmasa (eski mijoz, xato) — shuncha kutib, ochamiz.
@@ -210,7 +211,7 @@ function injectTelegramShell(html, { color = "#0a0e1a" } = {}) {
 
   return source.replace(
     SHELL_MARKER,
-    `<style id="tg-shell-style">${buildShellCss()}${buildSnowCss()}\n  </style>\n  <script id="tg-shell-script">${buildShellScript(safeColor)}\n  </script>\n  <script id="tg-snow-script">${buildSnowScript()}\n  </script>`
+    `<style id="tg-shell-style">${buildShellCss()}${buildSnowCss()}\n  </style>\n  <script id="tg-shell-script">${buildShellScript(safeColor)}\n  </script>\n  <script id="tg-snow-script">${buildSnowScript()}\n  </script>\n  <style id="tg-boot-style">${buildBootLogCss()}\n  </style>\n  <script id="tg-boot-script">${buildBootLogScript()}\n  </script>`
   );
 }
 
