@@ -60,7 +60,10 @@ function buildBootLogCss() {
       list-style: none; margin: 0; padding: 12px 14px; border-radius: 14px; background: #181b21;
       font: 12.5px/1.75 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #c9ced8; min-height: 60px;
     }
-    .bl-lines li { display: flex; align-items: baseline; gap: 9px; white-space: nowrap; animation: blIn .26s ease-out both; }
+    /* Barcha qatorlar oldindan joy egallaydi (ko'rinmas) — yangi qator chiqqanda
+       hech narsa surilmaydi, har biri o'z joyida paydo bo'ladi. */
+    .bl-lines li { display: flex; align-items: baseline; gap: 9px; white-space: nowrap; opacity: 0; transform: translateY(4px); transition: opacity .26s ease-out, transform .26s ease-out; }
+    .bl-lines li.show { opacity: 1; transform: none; }
     .bl-mark { width: 12px; flex: none; text-align: center; color: #4c8dff; font-weight: 700; }
     .bl-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .bl-ms { flex: none; color: #6c7482; font-size: 11px; }
@@ -69,9 +72,8 @@ function buildBootLogCss() {
     .bl-lines li.err .bl-mark, .bl-lines li.err .bl-text { color: #ff6369; }
     .bl-lines li.final .bl-text { color: #eef0f3; font-weight: 600; }
     .bl-cur { display: inline-block; width: 7px; height: 13px; margin-left: 3px; vertical-align: -2px; background: #4c8dff; animation: blBlink 1s steps(1) infinite; }
-    @keyframes blIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
     @keyframes blBlink { 50% { opacity: 0; } }
-    @media (prefers-reduced-motion: reduce) { .bl-lines li, .bl-cur { animation: none; } }`;
+    @media (prefers-reduced-motion: reduce) { .bl-lines li { transition: none; } .bl-cur { animation: none; } }`;
 }
 
 function buildBootLogScript() {
@@ -88,7 +90,11 @@ function buildBootLogScript() {
         return STEPS[code] ? code : "uz";
       }
       function now() { return (window.performance && performance.now()) || Date.now(); }
-      function current() { return list && list.lastElementChild; }
+      // Joriy qator — oxirgi ko'rsatilgani.
+      function current() {
+        var shown = list ? list.querySelectorAll("li.show") : [];
+        return shown.length ? shown[shown.length - 1] : null;
+      }
       function closeLine(li, cls) {
         if (!li || li.classList.contains("ok") || li.classList.contains("err")) return;
         li.classList.add(cls);
@@ -97,25 +103,27 @@ function buildBootLogScript() {
         if (cur) cur.remove();
         li.querySelector(".bl-ms").textContent = Math.max(1, Math.round(now() - tStep)) + "ms";
       }
-      function addLine(text, cls) {
-        var li = document.createElement("li");
-        if (cls) li.className = cls;
-        li.innerHTML = '<span class="bl-mark">\\u203a</span><span class="bl-text"></span><span class="bl-ms"></span>';
+      // Navbatdagi oldindan chizilgan (ko'rinmas) joyni to'ldirib ko'rsatadi.
+      function showSlot(text, cls) {
+        var li = list.children[idx++];
+        if (!li) return null;
         li.querySelector(".bl-text").textContent = text;
-        if (!cls) {
+        if (cls) li.className = cls;
+        else {
           var cur = document.createElement("span");
           cur.className = "bl-cur";
           li.querySelector(".bl-text").appendChild(cur);
         }
-        list.appendChild(li);
+        void li.offsetWidth;
+        li.classList.add("show");
         tStep = now();
         return li;
       }
       function next() {
+        // Oxirgi joy "Tayyor" uchun; oxirgi qadam javob kelguncha kursor bilan turadi.
         if (finished || idx >= steps.length) { timer = 0; return; }
         closeLine(current(), "ok");
-        addLine(steps[idx++]);
-        // Oxirgi qadam javob kelguncha kursor bilan turadi.
+        showSlot(steps[idx]);
         timer = idx < steps.length ? setTimeout(next, STEP_MS) : 0;
       }
       function hide(delay) {
@@ -144,6 +152,9 @@ function buildBootLogScript() {
           el.innerHTML = '<div class="bl-box"><div class="bl-head"><span class="bl-dot"></span><b></b></div><ul class="bl-lines"></ul></div>';
           el.querySelector(".bl-head b").textContent = title;
           list = el.querySelector(".bl-lines");
+          var slot = '<li><span class="bl-mark">\\u203a</span><span class="bl-text">\\u00a0</span><span class="bl-ms"></span></li>';
+          list.innerHTML = new Array(steps.length + 2).join(slot);
+          idx = 0;
           t0 = now();
           next();
         },
@@ -153,9 +164,11 @@ function buildBootLogScript() {
           finished = true;
           clearTimeout(timer);
           closeLine(current(), "ok");
-          var li = addLine(words.done, "ok final");
-          li.querySelector(".bl-mark").textContent = "\\u2713";
-          li.querySelector(".bl-ms").textContent = Math.round(now() - t0) + "ms";
+          var li = showSlot(words.done, "ok final");
+          if (li) {
+            li.querySelector(".bl-mark").textContent = "\\u2713";
+            li.querySelector(".bl-ms").textContent = Math.round(now() - t0) + "ms";
+          }
           hide(260);
         },
         // Xato: joriy qator qizil — sahifa o'z xato ekranini ko'rsatadi.
@@ -164,8 +177,8 @@ function buildBootLogScript() {
           finished = true;
           clearTimeout(timer);
           closeLine(current(), "err");
-          var li = addLine(words.fail, "err final");
-          li.querySelector(".bl-mark").textContent = "\\u2715";
+          var li = showSlot(words.fail, "err final");
+          if (li) li.querySelector(".bl-mark").textContent = "\\u2715";
           hide(700);
         },
         // Sahifa yashirilgan loader'ni qayta ko'rsatishi kerak bo'lmaydi; qayta
