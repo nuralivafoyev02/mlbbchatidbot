@@ -48,12 +48,18 @@ function classifyProviderError(status, payload, type) {
   const error = String(payload?.error || payload?.message || "").toLowerCase();
   // Kalit noto'g'ri / muddati tugagan / oylik to'lov qilinmagan — foydalanuvchi
   // aybi emas, administrator darhol bilishi kerak.
-  if (status === 401 || status === 403 || /api key|unauthori[sz]ed|forbidden|subscription|expired/.test(error)) {
+  // Kod xatosi birinchi: Jebray "Kode verifikasi salah atau expired" qaytaradi —
+  // undagi "expired" so'zi kalit xatosi deb tushunilmasligi kerak.
+  if (/wrong verification code|kode (verifikasi )?(salah|tidak valid|tidak sesuai)|invalid code|code expired/.test(error)) {
+    return "wrong_code";
+  }
+  if (status === 401 || status === 403 || /api key|unauthori[sz]ed|forbidden|subscription|key expired|plan reseller/.test(error)) {
     return "provider_auth";
   }
   if (PROVIDER_DISABLED_RE.test(error)) return "provider_disabled";
-  if (/wrong verification code|kode (salah|tidak valid|tidak sesuai)/.test(error)) {
-    return "wrong_code";
+  // Provayder serveri o'yin serveriga ulana olmadi — foydalanuvchi aybi emas.
+  if (/gagal terhubung|tidak dapat terhubung|tidak bisa terhubung|failed to connect|could not connect|unable to connect|connection (refused|failed|error)|silakan coba lagi dalam beberapa saat/.test(error)) {
+    return "provider_unreachable";
   }
   if (/gagal mengirim|tidak dapat mengirim|failed to send|could not send|unable to send/.test(error)) {
     return "code_send_failed";
@@ -202,6 +208,8 @@ function classifyChangeEmailError(status, payload, step) {
   }
   if (status === 402 || /insufficient balance|insufficient funds|saldo/.test(error)) return "insufficient_balance";
   if (PROVIDER_DISABLED_RE.test(error)) return "provider_disabled";
+  // Provayder serveri o'yin serveriga ulana olmadi — foydalanuvchi aybi emas.
+  if (/gagal terhubung|tidak dapat terhubung|tidak bisa terhubung|failed to connect|could not connect|unable to connect|connection (refused|failed|error)|silakan coba lagi dalam beberapa saat/.test(error)) return "provider_unreachable";
   // Jebray xatolari ko'pincha indonezcha keladi.
   if (/gagal mengirim|tidak dapat mengirim|failed to send|could not send|unable to send/.test(error)) return "code_send_failed";
   if (/akun tidak ditemukan|email tidak terdaftar|tidak terdaftar|account not found|not registered|no account/.test(error)) return "account_not_found";

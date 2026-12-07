@@ -302,18 +302,19 @@
             invalid_email: "Email manzilini tekshiring.",
             invalid_password: "Parol kamida 8 ta belgi, bitta katta harf va bitta raqamdan iborat bo'lishi, belgi ishlatmasligi kerak.",
             invalid_code: "Kod faqat 4–8 ta raqamdan iborat bo'ladi.",
-            wrong_code: "Kod noto'g'ri. Emaildagi eng so'nggi kodni kiriting.",
+            wrong_code: "Kod noto'g'ri yoki muddati o'tgan. Emaildagi eng so'nggi kodni kiriting; kod eskirgan bo'lsa, jarayonni boshidan boshlang.",
             attempts_exceeded: "Urinishlar tugadi. Jarayonni boshidan boshlang.",
             insufficient_balance: "Xizmat vaqtincha ishlamayapti (provayder balansi). Yordamga yozing — sizdan pul yechilmadi.",
             charge_failed: "Balansdan to'lovni yechib bo'lmadi. Qayta urinib ko'ring.",
             charge_refund_failed: "Provayder so'rovni rad etdi, ammo balans qaytarilmadi. Yordamga yozing.",
             rate_limited: "Juda ko'p urinish. Bir necha daqiqadan keyin qayta urinib ko'ring.",
-            timeout: "Provayder javob bermadi. Qayta urinib ko'ring.",
+            timeout: "Provayder o'z vaqtida javob bermadi. Bir ozdan keyin qayta urinib ko'ring.",
             network: "Tarmoq xatosi. Internetni tekshirib, qayta urinib ko'ring.",
             not_configured: "Xizmat sozlanmagan. Yordamga xabar bering.",
             not_available: "Xizmat hozircha mavjud emas.", service_paused: "Bu xizmat vaqtincha mavjud emas, tez orada qayta yoqiladi.",
+            provider_unreachable: "Provayder serveri hozir Mobile Legends bilan bog'lana olmayapti. Bir necha daqiqadan keyin jarayonni boshidan boshlang — mablag' yechilmadi.",
             service_unavailable: "Xizmat vaqtincha ishlamayapti. Birozdan keyin qayta urinib ko'ring.",
-            request_failed: "So'rov bajarilmadi. Ma'lumotlarni tekshirib qayta urinib ko'ring."
+            request_failed: "So'rov bajarilmadi. Bir necha daqiqadan keyin qayta urinib ko'ring; takrorlansa, yordamga yozing."
           }
         },
         ru: {
@@ -360,18 +361,19 @@
             invalid_email: "Проверьте адрес email.",
             invalid_password: "Пароль: не менее 8 символов, заглавная буква и цифра, без спецсимволов.",
             invalid_code: "Код состоит из 4–8 цифр.",
-            wrong_code: "Неверный код. Введите последний код из письма.",
+            wrong_code: "Неверный или просроченный код. Введите последний код из письма; если код устарел, начните заново.",
             attempts_exceeded: "Попытки закончились. Начните заново.",
             insufficient_balance: "Сервис временно недоступен (баланс провайдера). Напишите в поддержку — с вас ничего не списано.",
             charge_failed: "Не удалось списать оплату. Попробуйте ещё раз.",
             charge_refund_failed: "Провайдер отклонил запрос, но средства не вернулись. Напишите в поддержку.",
             rate_limited: "Слишком много попыток. Повторите через несколько минут.",
-            timeout: "Провайдер не ответил. Попробуйте ещё раз.",
+            timeout: "Провайдер не ответил вовремя. Попробуйте ещё раз чуть позже.",
             network: "Ошибка сети. Проверьте интернет и повторите.",
             not_configured: "Сервис не настроен. Сообщите в поддержку.",
             not_available: "Сервис пока недоступен.", service_paused: "Этот сервис временно недоступен, скоро он снова будет включён.",
+            provider_unreachable: "Сервер провайдера сейчас не может связаться с Mobile Legends. Через несколько минут начните заново — средства не списаны.",
             service_unavailable: "Сервис временно недоступен. Попробуйте позже.",
-            request_failed: "Запрос не выполнен. Проверьте данные и повторите."
+            request_failed: "Запрос не выполнен. Повторите через несколько минут; если ошибка повторится, напишите в поддержку."
           }
         },
         en: {
@@ -418,18 +420,19 @@
             invalid_email: "Check the email address.",
             invalid_password: "Password: 8+ characters with an uppercase letter and a digit, no symbols.",
             invalid_code: "The code has 4–8 digits.",
-            wrong_code: "Wrong code. Enter the latest code from the email.",
+            wrong_code: "Wrong or expired code. Enter the latest code from the email; if it's old, start over.",
             attempts_exceeded: "No attempts left. Start over.",
             insufficient_balance: "The service is temporarily unavailable (provider balance). Contact support — you were not charged.",
             charge_failed: "The charge couldn't be completed. Please retry.",
             charge_refund_failed: "The provider rejected the request but the refund failed. Contact support.",
             rate_limited: "Too many attempts. Try again in a few minutes.",
-            timeout: "The provider didn't respond. Please retry.",
+            timeout: "The provider didn't respond in time. Try again a bit later.",
             network: "Network error. Check your connection and retry.",
             not_configured: "The service isn't configured. Please tell support.",
             not_available: "The service isn't available yet.", service_paused: "This service is temporarily unavailable and will be back soon.",
+            provider_unreachable: "The provider's server can't reach Mobile Legends right now. Start over in a few minutes — you were not charged.",
             service_unavailable: "The service is temporarily unavailable. Try later.",
-            request_failed: "The request failed. Check the details and retry."
+            request_failed: "The request failed. Try again in a few minutes; if it keeps happening, contact support."
           }
         }
       };
@@ -726,7 +729,7 @@
                   saveFlow(null);
                   return view(function () { stateView("warn", "question-circle", L("unknown_title"), L("unknown_text"), [{ label: L("back_bot"), cls: "primary", onClick: openBot }]); });
                 }
-                if (r.error === "attempts_exceeded") saveFlow(null);
+                if (r.error === "attempts_exceeded" || r.error === "provider_unreachable") saveFlow(null);
                 state.error = errText(r.error) + (Number.isInteger(r.remaining) ? " " + fill(L("remaining"), { n: r.remaining }) : "");
                 return render();
               }

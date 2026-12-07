@@ -142,3 +142,33 @@ test("Jebray genuine email errors still map to invalid_email", async () => {
     "invalid_email"
   );
 });
+
+test("Jebray 'cannot reach game server' maps to provider_unreachable, not a user error", async () => {
+  const down = async () => jsonResponse({ success: false, error: "Gagal terhubung ke server. Silakan coba lagi dalam beberapa saat." }, 400);
+  assert.equal(
+    await reasonFor(() => requestChangeEmail({ step: "login", sessionId: "sess-123456", code: "123456" }, { apiKey: "k", fetchImpl: down })),
+    "provider_unreachable"
+  );
+  assert.equal(
+    await reasonFor(() => requestDeviceLogout({ type: "send-code", email: "player44@example.test", password: "Pass1234" }, { apiKey: "k", fetchImpl: down })),
+    "provider_unreachable"
+  );
+});
+
+test("Jebray 'code wrong or expired' is a wrong code, not a provider key error", async () => {
+  const expired = async () => jsonResponse({ success: false, error: "Kode verifikasi salah atau expired." }, 400);
+  assert.equal(
+    await reasonFor(() => requestDeviceLogout({ type: "verify-code1", email: "player44@example.test", code: "123456" }, { apiKey: "k", fetchImpl: expired })),
+    "wrong_code"
+  );
+  assert.equal(
+    await reasonFor(() => requestChangeEmail({ step: "login", sessionId: "sess-123456", code: "123456" }, { apiKey: "k", fetchImpl: expired })),
+    "wrong_code"
+  );
+  // Haqiqiy kalit xatosi baribir provider_auth.
+  const badKey = async () => jsonResponse({ success: false, error: "Invalid API key" }, 401);
+  assert.equal(
+    await reasonFor(() => requestDeviceLogout({ type: "verify-code1", email: "player44@example.test", code: "123456" }, { apiKey: "k", fetchImpl: badKey })),
+    "provider_auth"
+  );
+});

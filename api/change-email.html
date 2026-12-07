@@ -304,7 +304,7 @@
             invalid_email: "Email manzilini tekshiring.",
             invalid_new_email: "Yangi email manzilini tekshiring.",
             invalid_code: "Kod faqat 4–8 ta raqamdan iborat bo'ladi.",
-            wrong_code: "Kod noto'g'ri. Emaildagi eng so'nggi kodni kiriting.",
+            wrong_code: "Kod noto'g'ri yoki muddati o'tgan. Emaildagi eng so'nggi kodni kiriting; kod eskirgan bo'lsa, jarayonni boshidan boshlang.",
             email_taken: "Bu email boshqa akkauntga bog'langan yoki ishlatib bo'lmaydi. Boshqa email kiriting.",
             account_banned: "Akkaunt vaqtincha bloklangan (Kontak GM). Email almashtirib bo'lmaydi.",
             session_expired: "Sessiya muddati tugadi. Jarayonni boshidan boshlang.",
@@ -312,12 +312,13 @@
             charge_failed: "Balansdan to'lovni yechib bo'lmadi. Qayta urinib ko'ring.",
             charge_refund_failed: "Provayder so'rovni rad etdi, ammo balans qaytarilmadi. Yordamga yozing.",
             rate_limited: "Juda ko'p urinish. Bir necha daqiqadan keyin qayta urinib ko'ring.",
-            timeout: "Provayder javob bermadi. Qayta urinib ko'ring.",
+            timeout: "Provayder o'z vaqtida javob bermadi. Bir ozdan keyin qayta urinib ko'ring.",
             network: "Tarmoq xatosi. Internetni tekshirib, qayta urinib ko'ring.",
             not_configured: "Xizmat sozlanmagan. Yordamga xabar bering.",
             not_available: "Xizmat hozircha mavjud emas.", service_paused: "Bu xizmat vaqtincha mavjud emas, tez orada qayta yoqiladi.",
+            provider_unreachable: "Provayder serveri hozir Mobile Legends bilan bog'lana olmayapti. Bir necha daqiqadan keyin jarayonni boshidan boshlang — mablag' yechilmadi.",
             service_unavailable: "Xizmat vaqtincha ishlamayapti. Birozdan keyin qayta urinib ko'ring.",
-            request_failed: "So'rov bajarilmadi. Ma'lumotlarni tekshirib qayta urinib ko'ring."
+            request_failed: "So'rov bajarilmadi. Bir necha daqiqadan keyin qayta urinib ko'ring; takrorlansa, yordamga yozing."
           }
         },
         ru: {
@@ -366,7 +367,7 @@
             invalid_email: "Проверьте email.",
             invalid_new_email: "Проверьте новый email.",
             invalid_code: "Код состоит только из 4–8 цифр.",
-            wrong_code: "Неверный код. Введите самый свежий код из письма.",
+            wrong_code: "Неверный или просроченный код. Введите последний код из письма; если код устарел, начните заново.",
             email_taken: "Этот email привязан к другому аккаунту или недоступен. Введите другой.",
             account_banned: "Аккаунт временно заблокирован (Kontak GM). Сменить email нельзя.",
             session_expired: "Сессия истекла. Начните заново.",
@@ -374,12 +375,13 @@
             charge_failed: "Не удалось списать оплату с баланса. Попробуйте ещё раз.",
             charge_refund_failed: "Провайдер отклонил запрос, но баланс не вернулся. Напишите в поддержку.",
             rate_limited: "Слишком много попыток. Повторите через несколько минут.",
-            timeout: "Провайдер не ответил. Попробуйте ещё раз.",
+            timeout: "Провайдер не ответил вовремя. Попробуйте ещё раз чуть позже.",
             network: "Ошибка сети. Проверьте интернет и повторите.",
             not_configured: "Сервис не настроен. Сообщите в поддержку.",
             not_available: "Сервис пока недоступен.", service_paused: "Этот сервис временно недоступен, скоро он снова будет включён.",
+            provider_unreachable: "Сервер провайдера сейчас не может связаться с Mobile Legends. Через несколько минут начните заново — средства не списаны.",
             service_unavailable: "Сервис временно не работает. Попробуйте позже.",
-            request_failed: "Запрос не выполнен. Проверьте данные и повторите."
+            request_failed: "Запрос не выполнен. Повторите через несколько минут; если ошибка повторится, напишите в поддержку."
           }
         },
         en: {
@@ -428,7 +430,7 @@
             invalid_email: "Check the email address.",
             invalid_new_email: "Check the new email address.",
             invalid_code: "The code is 4–8 digits only.",
-            wrong_code: "Wrong code. Enter the latest code from the email.",
+            wrong_code: "Wrong or expired code. Enter the latest code from the email; if it's old, start over.",
             email_taken: "This email is linked to another account or can't be used. Enter another one.",
             account_banned: "The account is temporarily banned (Kontak GM). Email can't be changed.",
             session_expired: "The session expired. Start over.",
@@ -436,12 +438,13 @@
             charge_failed: "Couldn't charge your balance. Try again.",
             charge_refund_failed: "The provider rejected the request but the balance wasn't refunded. Contact support.",
             rate_limited: "Too many attempts. Try again in a few minutes.",
-            timeout: "The provider didn't respond. Try again.",
+            timeout: "The provider didn't respond in time. Try again a bit later.",
             network: "Network error. Check your connection and retry.",
             not_configured: "The service isn't configured. Tell support.",
             not_available: "The service isn't available yet.", service_paused: "This service is temporarily unavailable and will be back soon.",
+            provider_unreachable: "The provider's server can't reach Mobile Legends right now. Start over in a few minutes — you were not charged.",
             service_unavailable: "The service is temporarily down. Try again later.",
-            request_failed: "The request failed. Check your data and retry."
+            request_failed: "The request failed. Try again in a few minutes; if it keeps happening, contact support."
           }
         }
       };
@@ -657,7 +660,7 @@
           view(function () { stateView("warn", "question-circle", L("unknown_title"), L("unknown_text"), [{ label: L("back_bot"), cls: "primary", onClick: openBot }]); });
           return;
         }
-        if (r.error === "session_expired" || r.error === "account_banned") {
+        if (r.error === "session_expired" || r.error === "account_banned" || r.error === "provider_unreachable") {
           saveFlow(null);
           state.notice = "";
           state.error = r.error === "session_expired" ? L("expired") : errText(r.error);
