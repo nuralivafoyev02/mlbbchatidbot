@@ -2802,6 +2802,15 @@
     .dl-menu .dl-chip { padding: 5px 10px; font-size: 11.5px }
     .dl-menu-item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 8px; margin: -4px 0; border: none; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left }
     .dl-menu-item:active { background: rgba(255, 255, 255, 0.06) }
+    .dl-menu-note { font-size: 11.5px; color: var(--text2); line-height: 1.45; display: flex; gap: 8px; padding: 0 4px }
+    .dl-menu-note i { margin-top: 1px }
+    .fm-seg { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--card-border) }
+    .fm-seg button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 4px; border: none; border-radius: 9px; background: none; color: var(--text2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background .2s, color .2s }
+    .fm-seg button b { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.07); font-variant-numeric: tabular-nums }
+    .fm-seg button.active { background: rgba(99, 102, 241, 0.22); color: var(--text) }
+    .fm-seg button.active b { background: var(--accent); color: #fff }
+    #shopFirstmail .search-bar { margin-bottom: 10px }
+    #shopFirstmail .fm-item:not(.sold) .fm-avatar { background: rgba(16, 185, 129, 0.14); color: var(--green) }
     .dl-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 4px }
     .dl-stat {
       padding: 14px; border-radius: 16px; min-width: 0;
@@ -3783,29 +3792,38 @@
 
         <!-- Firstmail ro'yxati -->
         <div id="shopFirstmail" style="display:none">
-          <div class="shop-title-row">
+          <div class="shop-title-row dl-title-row">
             <button class="shop-back" onclick="closeFirstmail()" aria-label="Orqaga"><i class="bi bi-chevron-left"></i></button>
             <h2><i class="bi bi-envelope-at"></i> Firstmail</h2>
-            <button class="refresh-btn" style="margin:0" onclick="loadFirstmails()"><i class="bi bi-arrow-clockwise"></i></button>
-          </div>
-          <div class="fm-sums">
-            <div class="fm-sum green">
-              <div class="fm-sum-label"><i class="bi bi-shop"></i> Sotuvda</div>
-              <div class="fm-sum-value" id="fmSumAvailable">—</div>
+            <button class="shop-back dl-more-btn" id="fmMoreBtn" onclick="toggleFmMenu()" aria-label="Amallar" aria-haspopup="true" aria-expanded="false"><i class="bi bi-three-dots-vertical"></i></button>
+            <div class="dl-menu" id="fmMenu" role="menu" aria-hidden="true">
+              <button class="dl-menu-item" onclick="closeFmMenu();openFmForm()"><i class="bi bi-plus-circle"></i> Yangi pochta qo'shish</button>
+              <div class="dl-menu-sep"></div>
+              <button class="dl-menu-item" onclick="closeFmMenu();loadFirstmails(true)"><i class="bi bi-arrow-clockwise"></i> Yangilash</button>
+              <div class="dl-menu-sep"></div>
+              <div class="dl-menu-note"><i class="bi bi-file-earmark-text"></i><span>Ko'p pochtani botga <b>.txt</b> fayl (email:parol) yuborib qo'shish mumkin.</span></div>
             </div>
-            <div class="fm-sum red">
-              <div class="fm-sum-label"><i class="bi bi-bag-check"></i> Sotildi</div>
-              <div class="fm-sum-value" id="fmSumSold">—</div>
+          </div>
+          <div class="dl-stats">
+            <div class="dl-stat">
+              <div class="dl-stat-label"><i class="bi bi-shop"></i> Sotuvda</div>
+              <div class="dl-stat-count" id="fmStatAvailable">—</div>
+              <div class="dl-stat-sum" id="fmSumAvailable">&nbsp;</div>
+            </div>
+            <div class="dl-stat">
+              <div class="dl-stat-label"><i class="bi bi-bag-check"></i> Sotildi</div>
+              <div class="dl-stat-count" id="fmStatSold">—</div>
+              <div class="dl-stat-sum" id="fmSumSold">&nbsp;</div>
             </div>
           </div>
           <div class="search-bar">
             <span class="search-icon"><i class="bi bi-search"></i></span>
             <input type="text" id="fmSearch" placeholder="Qidirish: email, narx, izoh..." oninput="debounceFmSearch()">
           </div>
-          <div class="shop-counters" id="fmCounters">
-            <div class="shop-counter active" data-filter="all" onclick="setFmFilter('all')"><b id="fmCountAll">0</b><span>Hammasi</span></div>
-            <div class="shop-counter green" data-filter="available" onclick="setFmFilter('available')"><b id="fmCountAvailable">0</b><span>Sotuvda</span></div>
-            <div class="shop-counter red" data-filter="sold" onclick="setFmFilter('sold')"><b id="fmCountSold">0</b><span>Sotilgan</span></div>
+          <div class="fm-seg" id="fmCounters">
+            <button class="active" data-filter="all" onclick="setFmFilter('all')">Hammasi <b id="fmCountAll">0</b></button>
+            <button data-filter="available" onclick="setFmFilter('available')">Sotuvda <b id="fmCountAvailable">0</b></button>
+            <button data-filter="sold" onclick="setFmFilter('sold')">Sotilgan <b id="fmCountSold">0</b></button>
           </div>
           <div id="fmList"></div>
           <div id="fmSentinel" style="height:1px"></div>
@@ -6687,8 +6705,11 @@
         document.getElementById("fmCountAll").textContent = fmCounts.total;
         document.getElementById("fmCountAvailable").textContent = fmCounts.available;
         document.getElementById("fmCountSold").textContent = fmCounts.sold;
-        document.getElementById("fmSumAvailable").textContent = formatPrice(String(fmSums.available || 0));
-        document.getElementById("fmSumSold").textContent = formatPrice(String(fmSums.sold || 0));
+        document.getElementById("fmSumAvailable").textContent = formatPrice(String(fmSums.available || 0)) || "0 so'm";
+        document.getElementById("fmSumSold").textContent = formatPrice(String(fmSums.sold || 0)) || "0 so'm";
+        var big = function (n) { return esc(String(Math.max(0, Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, " ")) + "<small>ta</small>"; };
+        document.getElementById("fmStatAvailable").innerHTML = big(fmCounts.available);
+        document.getElementById("fmStatSold").innerHTML = big(fmCounts.sold);
       }
 
       function applyFmSummary(data) {
@@ -6807,8 +6828,33 @@
       }
       window.openFirstmail = openFirstmail;
 
+      // 3 nuqta menyusi (Firstmail): qo'shish, yangilash.
+      function setFmMenu(open) {
+        var menu = document.getElementById("fmMenu");
+        var btn = document.getElementById("fmMoreBtn");
+        if (menu.classList.contains("open") === open) return;
+        menu.classList.toggle("open", open);
+        btn.classList.toggle("open", open);
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        menu.setAttribute("aria-hidden", open ? "false" : "true");
+      }
+      function toggleFmMenu() { hapticLight(); setFmMenu(!document.getElementById("fmMenu").classList.contains("open")); }
+      function closeFmMenu() { setFmMenu(false); }
+      window.toggleFmMenu = toggleFmMenu;
+      window.closeFmMenu = closeFmMenu;
+      document.addEventListener("click", function (ev) {
+        var menu = document.getElementById("fmMenu");
+        if (!menu.classList.contains("open")) return;
+        if (menu.contains(ev.target) || document.getElementById("fmMoreBtn").contains(ev.target)) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeFmMenu();
+      }, true);
+      document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") closeFmMenu(); });
+
       function closeFirstmail() {
         hapticLight();
+        closeFmMenu();
         fmView = "home";
         document.getElementById("shopFirstmail").style.display = "none";
         document.getElementById("shopHome").style.display = "block";
@@ -6819,7 +6865,7 @@
 
       function setFmFilter(filter) {
         fmFilter = filter;
-        document.querySelectorAll("#fmCounters .shop-counter").forEach(function (el) {
+        document.querySelectorAll("#fmCounters [data-filter]").forEach(function (el) {
           el.classList.toggle("active", el.getAttribute("data-filter") === filter);
         });
         loadFirstmails(true);
