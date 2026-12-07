@@ -81,6 +81,21 @@ function buildSnowCss() {
       to { transform: none; opacity: 1 }
     }
 
+    /* Tab/bo'lim almashganda yangi kartalarga uyum birdan "sakrab" chiqmasin —
+       kartaning o'zi bilan birga yumshoq paydo bo'ladi. */
+    .snow-cap.soft {
+      animation: snowCapSoft .7s cubic-bezier(.2, .8, .3, 1) both
+    }
+
+    @keyframes snowCapSoft {
+      from { transform: translateY(-3px) scaleY(.55); opacity: 0 }
+      to { transform: none; opacity: 1 }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .snow-cap.grow, .snow-cap.soft { animation: none }
+    }
+
     html.snow-off .snow-cap,
     html.snow-off .snow-canvas {
       display: none
@@ -420,7 +435,7 @@ function buildSnowScript() {
         }
 
         var cap = document.createElement("span");
-        cap.className = "snow-cap" + (performance.now() < growUntil ? " grow" : "");
+        cap.className = "snow-cap" + (performance.now() < growUntil ? " grow" : " soft");
         cap.style.cssText = "left:" + inset + "px;right:" + inset + "px;top:" + topPx + "px;height:" + h + "px";
         cap.innerHTML = capSvg(capW, h);
         el.insertBefore(cap, el.firstChild);
@@ -445,9 +460,11 @@ function buildSnowScript() {
         }
       }
 
+      // Qisqa kechikish: render tugashini kutadi, lekin karta bilan deyarli bir
+      // vaqtda (uyum keyinroq alohida paydo bo'lib qolmaydi).
       function scheduleScan() {
         if (scanTimer || !enabled) return;
-        scanTimer = setTimeout(scanCaps, 300);
+        scanTimer = setTimeout(scanCaps, 60);
       }
 
       function startCaps() {
