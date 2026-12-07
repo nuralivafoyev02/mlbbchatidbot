@@ -6453,6 +6453,12 @@ async function registerBotCommands() {
       )
     );
 
+    // Chat ichida klaviatura chapidagi tugma — buyruqlar ro'yxati. Kabinet
+    // (Main Mini App) faqat bot profilidagi «Open» tugmasida (BotFather).
+    await telegram("setChatMenuButton", { menu_button: { type: "commands" } }).catch((err) => {
+      console.error("[BOT] setChatMenuButton failed:", err.message);
+    });
+
     stats.commandsRegistered = true;
     return true;
   } catch (err) {

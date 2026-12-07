@@ -653,6 +653,131 @@
       -webkit-backdrop-filter: var(--surface-blur);
       backdrop-filter: var(--surface-blur);
     }
+
+    /* ============================================================ 2026-12 redesign
+       Ko'rinish Hamyon Mini App uslubida: neytral to'q fon, chegarasiz kartalar,
+       ko'k aksent, kichik bo'lim yorliqlari, "pill" tab bar. Fon rasmi olib
+       tashlandi (kontentni to'sardi). Faqat ko'rinish — tuzilma va JS o'sha. */
+    :root {
+      --bg: #0e1014;
+      --surface: #181b21;
+      --surface2: rgba(238, 240, 243, 0.06);
+      --border: rgba(238, 240, 243, 0.07);
+      --text: #eef0f3;
+      --text2: #8b93a1;
+      --hint: #6c7482;
+      --accent: #4c8dff;
+      --accent2: #7b5cff;
+      --accent-soft: rgba(76, 141, 255, 0.14);
+      --green: #22a05a;
+      --red: #ff6369;
+      --gold: #e0951b;
+      --sheet: #181b21;
+      --radius: 16px;
+      --r-sm: 11px;
+    }
+    html, body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif; font-size: 14px; letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
+    .bg-wrap { background: var(--bg); }
+    .bg-blob { display: none; }
+
+    /* Sarlavha: profil + balans */
+    .head { background: none; border: 0; padding: 2px 2px; margin-bottom: 12px; }
+    .avatar { width: 40px; height: 40px; border-radius: 50%; font-size: 15px; background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: none; }
+    .prof-ava { border-radius: 50% !important; background: linear-gradient(135deg, var(--accent), var(--accent2)) !important; box-shadow: none !important; }
+    .head-name { font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+    .head-sub { font-size: 11.5px; color: var(--text2); }
+    .bal-btn { height: 34px; border-radius: 99px; padding: 0 12px 0 5px; color: var(--green); background: rgba(34, 160, 90, 0.14); box-shadow: none; }
+    .bal-btn::after { display: none; }
+    .bal-btn .bal-ico { width: 24px; height: 24px; border-radius: 50%; background: rgba(34, 160, 90, 0.18); font-size: 13px; }
+    .bal-btn .bal-sum { font-size: 13.5px; font-weight: 700; }
+
+    /* Bo'lim yorliqlari — kichik, kulrang, katta harf */
+    .section-title { font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: .04em; margin: 16px 4px 7px; }
+    .section-title .link { font-size: 12.5px; color: var(--accent); font-weight: 600; text-transform: none; letter-spacing: 0; }
+    #app > .section-title:first-child { margin-top: 2px; }
+
+    /* Kartalar: chegarasiz, bir xil sirt */
+    .card, .limit, .stat, .item, .acc, .cta, .seg, .strip, .svc, .list-card { border-color: transparent !important; }
+    .card { border-radius: var(--radius); }
+    .limit, .acc { border-radius: var(--radius); }
+    .acc.linked { background: var(--surface); box-shadow: inset 0 0 0 1.5px rgba(76, 141, 255, 0.45); }
+    .limit.k-fi .limit-ico { background: var(--accent); }
+    .limit.k-rp .limit-ico { background: #e5484d; }
+
+    /* Ikonka nishonlari — yumshoq rang fonida */
+    .item-ico { width: 32px; height: 32px; border-radius: 10px; font-size: 15px; background: var(--accent-soft); color: var(--accent); }
+    .item-ico.green { background: rgba(34, 160, 90, .14); color: var(--green); }
+    .item-ico.red { background: rgba(255, 99, 105, .13); color: var(--red); }
+    .item-ico.gold { background: rgba(224, 149, 27, .14); color: var(--gold); }
+    .item-ico.pink { background: rgba(236, 72, 153, .13); color: #f472b6; }
+
+    .item { padding: 10px 12px; gap: 11px; border-radius: var(--radius); margin-bottom: 6px; }
+    .item-title { font-size: 13.5px; font-weight: 600; }
+    .item-sub { font-size: 11.5px; color: var(--text2); margin-top: 1px; }
+    .delta { font-size: 13.5px; font-weight: 650; }
+    .pill { border-radius: 99px; font-weight: 600; padding: 3px 8px; }
+    .pill.accent { background: var(--accent-soft); color: var(--accent); }
+    .pill.green { background: rgba(34, 160, 90, .14); color: var(--green); }
+
+    /* Tugmalar — tekis, Telegram tugmasi kabi */
+    .btn { padding: 0 14px; height: 42px; border-radius: var(--r-sm); font-weight: 600; font-size: 14px; background: var(--surface2); border-color: transparent; }
+    .btn.primary { background: var(--accent); color: #fff; }
+    .btn.green { background: var(--green); color: #fff; }
+    .btn.danger { background: rgba(255, 99, 105, .1); border-color: transparent; color: var(--red); }
+
+    .seg { background: var(--surface2); border-radius: 11px; padding: 3px; }
+    .seg button { border-radius: 9px; font-size: 12.5px; padding: 7px; }
+    .seg button.active { background: #2a2e37; color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+
+    /* Bosh sahifa: limitlar — Hamyon "hero" kartasi */
+    .hero {
+      position: relative; overflow: hidden; border-radius: 20px; padding: 14px 14px 12px; color: #fff;
+      background: linear-gradient(135deg, #3f7ae6 0%, #6d6bff 100%);
+      box-shadow: 0 8px 24px rgba(76, 141, 255, 0.25);
+    }
+    .hero-label { font-size: 12px; font-weight: 600; opacity: .8; display: flex; align-items: center; gap: 6px; }
+    .hero-row { display: grid; grid-template-columns: 1fr 1px 1fr; gap: 14px; margin: 10px 0 12px; }
+    .hero-sep { background: rgba(255, 255, 255, .22); }
+    .hero-val { font-size: 30px; font-weight: 750; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .hero-val.zero { color: #ffd1d3; }
+    .hero-name { font-size: 11.5px; font-weight: 500; opacity: .8; margin-top: 5px; display: flex; align-items: center; gap: 5px; }
+    .hero-btn {
+      width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; height: 38px;
+      border-radius: var(--r-sm); font-size: 13.5px; font-weight: 600; color: #fff; background: rgba(255, 255, 255, .18); transition: transform .12s;
+    }
+    .hero-btn:active { transform: scale(.98); }
+
+    /* Qisqa ko'rsatkichlar */
+    .strip { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 8px; border-radius: var(--radius); background: var(--surface); }
+    .strip > div { padding: 11px 8px; text-align: center; }
+    .strip > div + div { border-left: 1px solid var(--border); }
+    .strip b { display: block; font-size: 17px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .strip b small { font-size: 11.5px; color: var(--text2); font-weight: 500; }
+    .strip span { font-size: 11px; color: var(--text2); }
+
+    /* Xizmatlar — 2 ustun */
+    .svc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .svc { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; text-align: left; min-width: 0; padding: 12px; border-radius: var(--radius); background: var(--surface); transition: transform .12s; }
+    .svc:active { transform: scale(.98); }
+    .svc.off { opacity: .55; }
+    .svc b { font-size: 13.5px; font-weight: 600; line-height: 1.25; }
+
+    /* Ro'yxat guruhi — bitta karta, qatorlar orasida chiziq */
+    .list-card { border-radius: var(--radius); background: var(--surface); overflow: hidden; padding: 0 12px; }
+    .list-card .item { margin: 0; border-radius: 0; background: none; padding: 10px 0; }
+    .list-card .item + .item { border-top: 1px solid var(--border); }
+
+    /* Pastki tab bar — Hamyon "pill" */
+    .nav { border-radius: 22px; padding: 5px; background: rgba(24, 27, 33, .86); border: 1px solid var(--border); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
+    .nav button { border-radius: 17px; font-size: 10px; font-weight: 550; color: var(--hint); padding: 6px 0 5px; gap: 2px; }
+    .nav button .bi { font-size: 19px; }
+    .nav button.active, .nav button.active .bi, .dock.shop .nav button.active .bi { color: var(--accent); }
+    .nav-indicator, .dock.shop .nav-indicator { top: 5px; bottom: 5px; border-radius: 17px; background: var(--accent-soft); box-shadow: none; }
+    .dock-side { border-radius: 22px; font-size: 10px; }
+    .dock-side.to-shop { background: var(--green); box-shadow: 0 8px 22px rgba(34, 160, 90, .35); }
+    .dock-side.to-shop::before { display: none; }
+    .dock-side.to-home { background: rgba(24, 27, 33, .86); border: 1px solid var(--border); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
+    .dock-side.to-home .bi { color: var(--accent); }
   </style>
 </head>
 <body>
@@ -721,7 +846,7 @@
           error_title: "Xatolik", error_text: "Ma'lumotni olib bo'lmadi. Birozdan keyin qayta urinib ko'ring.", retry: "Qayta urinish",
           launch_expired_title: "Tugma eskirgan", launch_expired_text: "Botga /start yuboring va «💼 Shaxsiy kabinet» tugmasini qayta bosing.",
           limits: "Limitlarim", lim_full_info: "To'liq ma'lumot", lim_reset_pw: "Parolni tiklash",
-          unlimited: "Cheksiz", buy_more: "Qo'shimcha limit sotib olish", buy_more_sub: "Balansdan — limit darhol qo'shiladi",
+          unlimited: "Cheksiz", buy_more: "Qo'shimcha limit sotib olish", buy_more_sub: "Balansdan — limit darhol qo'shiladi", buy_short: "Limit sotib olish",
           services: "Xizmatlar", svc_device_logout: "Qurilmalardan chiqish", svc_device_logout_sub: "Akkauntni barcha qurilmalardan chiqarish",
           svc_change_email: "Emailni almashtirish", svc_change_email_sub: "Moonton akkaunt emailini yangisiga almashtirish", svc_paused_pill: "Vaqtincha o'chiq",
           st_accounts: "Akkaunt", st_viewers: "Tekshirishgan", st_used: "Ishlatilgan",
@@ -811,7 +936,7 @@
           error_title: "Ошибка", error_text: "Не удалось загрузить данные. Попробуйте позже.", retry: "Повторить",
           launch_expired_title: "Кнопка устарела", launch_expired_text: "Отправьте боту /start и снова нажмите «💼 Личный кабинет».",
           limits: "Мои лимиты", lim_full_info: "Полная инфо", lim_reset_pw: "Сброс пароля",
-          unlimited: "Безлимит", buy_more: "Купить дополнительные лимиты", buy_more_sub: "С баланса — лимит зачислится сразу",
+          unlimited: "Безлимит", buy_more: "Купить дополнительные лимиты", buy_more_sub: "С баланса — лимит зачислится сразу", buy_short: "Купить лимиты",
           services: "Сервисы", svc_device_logout: "Выход с устройств", svc_device_logout_sub: "Выйти из аккаунта на всех устройствах",
           svc_change_email: "Сменить email", svc_change_email_sub: "Заменить email аккаунта Moonton на новый", svc_paused_pill: "Временно выкл.",
           st_accounts: "Аккаунты", st_viewers: "Проверяли", st_used: "Использовано",
@@ -901,7 +1026,7 @@
           error_title: "Error", error_text: "Could not load data. Please try again later.", retry: "Retry",
           launch_expired_title: "Button expired", launch_expired_text: "Send /start to the bot and tap “💼 Personal cabinet” again.",
           limits: "My limits", lim_full_info: "Full info", lim_reset_pw: "Password reset",
-          unlimited: "Unlimited", buy_more: "Buy extra limits", buy_more_sub: "From your balance — added instantly",
+          unlimited: "Unlimited", buy_more: "Buy extra limits", buy_more_sub: "From your balance — added instantly", buy_short: "Buy limits",
           services: "Services", svc_device_logout: "Log out devices", svc_device_logout_sub: "Sign the account out of every device",
           svc_change_email: "Change email", svc_change_email_sub: "Replace the Moonton account email with a new one", svc_paused_pill: "Temporarily off",
           st_accounts: "Accounts", st_viewers: "Checked by", st_used: "Used",
@@ -1521,23 +1646,32 @@
           '<div class="item-right item-sub">' + esc(timeAgo(v.created_at)) + "</div></div>";
       }
 
+      function heroLimit(kind) {
+        var d = state.data;
+        var lim = d.limits[kind] || {};
+        var value = d.unlimited ? "∞" : typeof lim.remaining === "number" ? String(lim.remaining) : "—";
+        var zero = !d.unlimited && typeof lim.remaining === "number" && lim.remaining <= 0;
+        return '<div><div class="hero-val' + (zero ? " zero" : "") + '">' + esc(value) + "</div>" +
+          '<div class="hero-name">' + icon(KINDS[kind].icon) + esc(L("lim_" + kind)) + "</div></div>";
+      }
+
       function renderHome() {
         var d = state.data;
         var used = d.history.filter(function (h) { return h.delta < 0 && h.source === "use"; }).length;
-        var html = '<div class="section-title">' + esc(L("limits")) + "</div>" +
-          '<div class="limits">' + limitCard("full_info") + limitCard("reset_pw") + "</div>" +
-          '<div class="stats">' +
-          '<div class="stat"><b>' + d.accounts.length + "<small class=\"muted\" style=\"font-size:12px\">/" + d.accountMax + "</small></b><span>" + esc(L("st_accounts")) + "</span></div>" +
-          '<div class="stat"><b>' + d.viewers.length + "</b><span>" + esc(L("st_viewers")) + "</span></div>" +
-          '<div class="stat"><b>' + used + "</b><span>" + esc(L("st_used")) + "</span></div></div>" +
-          '<button class="cta" id="ctaBuy"><div class="ico">' + icon("lightning-charge-fill") + '</div><div class="grow"><b>' + esc(L("buy_more")) +
-          "</b><span>" + esc(L("buy_more_sub")) + "</span></div>" + icon("chevron-right") + "</button>";
+        var html = '<div class="hero">' +
+          '<div class="hero-label">' + icon("lightning-charge-fill") + esc(L("limits")) + (d.unlimited ? " · " + esc(L("unlimited")) : "") + "</div>" +
+          '<div class="hero-row">' + heroLimit("full_info") + '<div class="hero-sep"></div>' + heroLimit("reset_pw") + "</div>" +
+          '<button class="hero-btn" id="ctaBuy">' + icon("plus-circle") + esc(L("buy_short")) + "</button></div>" +
+          '<div class="strip">' +
+          "<div><b>" + d.accounts.length + "<small>/" + d.accountMax + "</small></b><span>" + esc(L("st_accounts")) + "</span></div>" +
+          "<div><b>" + d.viewers.length + "</b><span>" + esc(L("st_viewers")) + "</span></div>" +
+          "<div><b>" + used + "</b><span>" + esc(L("st_used")) + "</span></div></div>";
         html += servicesHtml(d.services);
 
         var recent = d.history.slice(0, 3);
         if (recent.length) {
           html += '<div class="section-title">' + esc(L("recent")) + '<button class="link" data-goto="limits">' + esc(L("see_all")) + "</button></div>" +
-            recent.map(historyItemHtml).join("");
+            '<div class="list-card">' + recent.map(historyItemHtml).join("") + "</div>";
         }
         app.innerHTML = html;
         document.getElementById("ctaBuy").addEventListener("click", openShopLimits);
@@ -1555,16 +1689,15 @@
       function servicesHtml(list) {
         var items = (list || []).filter(function (x) { return SERVICE_VIEWS[x.id]; });
         if (!items.length) return "";
-        return '<div class="section-title">' + esc(L("services")) + "</div>" + items.map(function (x) {
+        return '<div class="section-title">' + esc(L("services")) + '</div><div class="svc-grid">' + items.map(function (x) {
           var v = SERVICE_VIEWS[x.id];
-          return '<button class="item tappable" data-service="' + esc(x.id) + '"' + (x.enabled ? "" : ' style="opacity:.6"') + '>' +
+          return '<button class="svc' + (x.enabled ? "" : " off") + '" data-service="' + esc(x.id) + '">' +
             '<div class="item-ico ' + v.tone + '">' + icon(v.icon) + "</div>" +
-            '<div class="grow"><div class="item-title ellipsis">' + esc(L("svc_" + x.id)) + "</div>" +
-            '<div class="item-sub">' + esc(L("svc_" + x.id + "_sub")) + "</div></div>" +
-            '<div class="item-right">' + (x.enabled
+            "<b>" + esc(L("svc_" + x.id)) + "</b>" +
+            (x.enabled
               ? '<span class="pill accent">' + esc(som(x.price)) + "</span>"
-              : '<span class="pill gold">' + esc(L("svc_paused_pill")) + "</span>") + "</div></button>";
-        }).join("");
+              : '<span class="pill gold">' + esc(L("svc_paused_pill")) + "</span>") + "</button>";
+        }).join("") + "</div>";
       }
       function openService(id) {
         if (!SERVICE_VIEWS[id]) return;

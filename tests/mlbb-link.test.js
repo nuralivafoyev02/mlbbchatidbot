@@ -895,6 +895,24 @@ test("device logout: old ?device_logout=1 links hand off to the new page", async
   }
 });
 
+test("bot: registering commands keeps the chat menu button on the command list", async () => {
+  const supabase = createFakeSupabase();
+  const net = installFetch({ supabase, arenaHandler: defaultArenaHandler });
+  try {
+    const bot = loadBot();
+    await sendUpdate(bot, textUpdate(98, 7700178, "/start"));
+    let call;
+    for (let i = 0; i < 50 && !call; i += 1) {
+      call = net.telegram.find((c) => c.method === "setChatMenuButton");
+      if (!call) await new Promise((r) => setTimeout(r, 5));
+    }
+    assert.ok(call, "setChatMenuButton must be called");
+    assert.deepEqual(call.payload.menu_button, { type: "commands" });
+  } finally {
+    net.restore();
+  }
+});
+
 test("bot: main menu shows service buttons as plain text buttons (bot explains first)", async () => {
   const supabase = createFakeSupabase();
   const net = installFetch({ supabase, arenaHandler: defaultArenaHandler });
