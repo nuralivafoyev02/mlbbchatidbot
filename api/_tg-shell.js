@@ -216,7 +216,7 @@ function injectTelegramShell(html, { color = THEME_BG.dark, page = "service" } =
   // Almashtirish funksiya bilan: matndagi "$" maxsus belgi deb o'qilmasin.
   return source.replace(
     SHELL_MARKER,
-    () => `<style id="tg-shell-style">${buildShellCss()}${buildSnowCss()}\n  </style>\n  <script id="tg-shell-script">${buildShellScript(safeColor)}\n  </script>\n  <script id="tg-ui-script">${buildUiScript(safePage)}\n  </script>\n  <script id="tg-snow-script">${buildSnowScript()}\n  </script>\n  <style id="tg-boot-style">${buildBootLogCss()}\n  </style>\n  <script id="tg-boot-script">${buildBootLogScript()}\n  </script>`
+    () => `<style id="tg-shell-style">${buildShellCss()}${buildSnowCss()}\n  </style>\n  <script id="tg-shell-script">${buildShellScript(safeColor)}\n  </script>\n  <script id="tg-ui-script">${buildUiScript(safePage)}\n  </script>\n  <script id="tg-snow-script">${buildSnowScript(safePage)}\n  </script>\n  <style id="tg-boot-style">${buildBootLogCss()}\n  </style>\n  <script id="tg-boot-script">${buildBootLogScript()}\n  </script>`
   )
     // Dizayn sahifaning o'z <style>'idan keyin turishi shart.
     .replace("</head>", () => `<style id="tg-ui-style">${buildUiCss()}\n  </style>\n</head>`)

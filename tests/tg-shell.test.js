@@ -141,3 +141,14 @@ test("cabinet: a service turned off in the admin panel is a disabled button that
   openService("device_logout");
   assert.equal(location.href, "/api/account?view=device_logout&from=cabinet");
 });
+
+test("tg-shell: snow is switched off in the admin panel only", () => {
+  const { SNOW_PAGES, buildSnowScript } = require("../api/_snow.js");
+  for (const page of ["cabinet", "account", "service"]) {
+    assert.equal(SNOW_PAGES[page], true);
+    assert.match(buildSnowScript(page), /var PAGE_ON = true;/);
+  }
+  assert.equal(SNOW_PAGES.admin, false);
+  const admin = injectTelegramShell(`<html><head>${SHELL_MARKER}</head></html>`, { page: "admin" });
+  assert.match(admin, /var PAGE_ON = false;/);
+});

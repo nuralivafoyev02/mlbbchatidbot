@@ -105,7 +105,10 @@ function buildSnowCss() {
     }`;
 }
 
-function buildSnowScript() {
+// Qaysi sahifalarda qor yog'adi. Admin panelda o'chiq — qaytarish uchun true.
+const SNOW_PAGES = Object.freeze({ cabinet: true, account: true, service: true, admin: false });
+
+function buildSnowScript(page = "service") {
   return `
     (function () {
       var KEY = "mlbb_snow";
@@ -126,7 +129,9 @@ function buildSnowScript() {
         return true;
       }
 
-      var enabled = readPref();
+      // Sahifa uchun o'chirilgan bo'lsa foydalanuvchi tanlovi (umumiy kalit) o'zgarmaydi.
+      var PAGE_ON = ${SNOW_PAGES[page] !== false};
+      var enabled = PAGE_ON && readPref();
       root.classList.toggle("snow-off", !enabled);
 
       // ------------------------------------------------ qurilma darajasi
@@ -503,8 +508,8 @@ function buildSnowScript() {
       window.mlbbSnow = {
         isOn: function () { return enabled; },
         set: function (on) {
-          enabled = Boolean(on);
-          try { localStorage.setItem(KEY, enabled ? "1" : "0"); } catch (e) { /* xotira yopiq */ }
+          enabled = PAGE_ON && Boolean(on);
+          try { localStorage.setItem(KEY, on ? "1" : "0"); } catch (e) { /* xotira yopiq */ }
           apply();
         }
       };
@@ -516,6 +521,7 @@ function buildSnowScript() {
 
 module.exports = {
   DEFAULT_CAP_SELECTOR,
+  SNOW_PAGES,
   buildSnowCss,
   buildSnowScript,
 };
