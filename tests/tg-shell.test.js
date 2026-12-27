@@ -60,7 +60,7 @@ test("tg-shell: log-style boot loader is injected and every mini app uses it ins
   assert.doesNotThrow(() => new Function(script));
   assert.match(script, /window\.mlbbBoot = /);
   assert.match(script, /Serverga ulanmoqda/);
-  for (const file of ["cabinet-miniapp.html", "account-miniapp.html", "device-logout.html", "change-email.html", "index.html"]) {
+  for (const file of ["cabinet-miniapp.html", "account-miniapp.html", "device-logout.html", "change-email.html", "unbind.html", "index.html"]) {
     const page = fs.readFileSync(path.join(__dirname, "..", "api", file), "utf8");
     assert.match(page, /id="bootLog"/, `${file} must use the boot log`);
     assert.doesNotMatch(page, /ld-orb|boot-spinner/, `${file} must not keep the old spinner`);

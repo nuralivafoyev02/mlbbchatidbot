@@ -151,6 +151,8 @@
         "FULL_INFO_RETRIES": "2",
         "JEBRAY_DEVICE_LOGOUT_ENABLED": "true",
         "JEBRAY_CHANGE_EMAIL_ENABLED": "true",
+        // Platformani uzish — hozircha faqat beta (Vercel Preview (dev) da ham kerak).
+        "JEBRAY_UNBIND_ENABLED": "true",
         "TELEGRAM_TIMEOUT_MS": "5000",
         "BROADCAST_RATE_PER_SEC": "25",
         "BROADCAST_BATCH_SIZE": "25",

@@ -1,11 +1,11 @@
 // ---------------------------------------------------------------------------
-// Pullik Jebray xizmatlarini (device logout, email almashtirish) admin panel
+// Pullik Jebray xizmatlarini (device logout, email almashtirish, unbind) admin panel
 // (Do'kon) orqali vaqtincha o'chirib/yoqish.
 //
 // Beta va prod bitta Supabase'ni ishlatadi, shuning uchun holat har bir bot
 // uchun alohida saqlanadi (majburiy kanal kabi):
 //   bot_settings.key = "service_toggles:<bot_id>"
-//   value = { device_logout: true|false, change_email: true|false }
+//   value = { device_logout: true|false, change_email: true|false, unbind: true|false }
 // Bot (api/bot.js), kabinet/xizmat sahifalari (api/account.js) va admin panel
 // (api/miniapp.js) kalitni o'z muhitining TELEGRAM_BOT_TOKEN'idan oladi.
 //
@@ -14,7 +14,7 @@
 // ular muhit darajasidagi shart bo'lib qoladi, bu esa uning ustidagi o'chirgich.
 // ---------------------------------------------------------------------------
 const SERVICE_TOGGLES_PREFIX = "service_toggles";
-const TOGGLE_SERVICES = Object.freeze(["device_logout", "change_email"]);
+const TOGGLE_SERVICES = Object.freeze(["device_logout", "change_email", "unbind"]);
 
 function serviceTogglesKey(botToken) {
   const botId = String(botToken || "").trim().split(":")[0];

@@ -3683,6 +3683,14 @@
             </div>
             <i class="bi bi-chevron-right shop-cat-arrow"></i>
           </div>
+          <div class="shop-cat devlogout" onclick="openUnbind()">
+            <div class="shop-cat-icon"><i class="bi bi-link-45deg"></i></div>
+            <div class="shop-cat-body">
+              <div class="shop-cat-title">Platformani uzish <span class="dn-admin-tag">BETA</span></div>
+              <div class="shop-cat-meta" id="shopUbMeta">Yuklanmoqda...</div>
+            </div>
+            <i class="bi bi-chevron-right shop-cat-arrow"></i>
+          </div>
         </div>
 
         <!-- Firstmail ro'yxati -->
@@ -5174,7 +5182,8 @@
         start: "🚀 /start",
         feedback: "💬 Fikrlar",
         device_logout: "📱 Qurilmalardan chiqish",
-        change_email: "✉️ Email almashtirish"
+        change_email: "✉️ Email almashtirish",
+        unbind: "🔗 Platformani uzish"
       };
 
       var ACTIVE_PERIOD_LABELS = {
@@ -5243,7 +5252,8 @@
         ["start", "Start", "bi-person-plus", "violet"],
         ["feedback", "Fikr yuborish", "bi-chat-dots", "blue"],
         ["device_logout", "Qurilmalardan chiqish", "bi-phone-flip", "yellow"],
-        ["change_email", "Email almashtirish", "bi-envelope-arrow-up", "pink"]
+        ["change_email", "Email almashtirish", "bi-envelope-arrow-up", "pink"],
+        ["unbind", "Platformani uzish", "bi-link-45deg", "green"]
       ];
 
       function renderUsage(breakdown) {
@@ -7904,11 +7914,11 @@
       function wlTxHtml(t) {
         var plus = t.delta > 0;
         // "Device logout[ refund][ · ab***@mail.com]" — kabinetdagi bilan bir xil format.
-        var dev = t.kind === "admin" ? /^(Device logout|Change email)( refund)?(?:\s*·\s*(.+))?$/.exec(t.note || "") : null;
-        var svcName = dev ? (dev[1] === "Change email" ? "Email almashtirish" : "Qurilmalardan chiqish") : "";
+        var dev = t.kind === "admin" ? /^(Device logout|Change email|Unbind)( refund)?(?:\s*·\s*(.+))?$/.exec(t.note || "") : null;
+        var svcName = dev ? { "Change email": "Email almashtirish", "Unbind": "Platformani uzish" }[dev[1]] || "Qurilmalardan chiqish" : "";
         var title = dev ? (dev[2] ? svcName + " — qaytarildi" : svcName) : (WL_TX[t.kind] || t.kind);
         var note = dev ? dev[3] || "" : t.note;
-        var ico = dev ? (dev[2] ? "arrow-counterclockwise" : dev[1] === "Change email" ? "envelope-arrow-up" : "phone-flip") : plus ? "plus-lg" : "dash-lg";
+        var ico = dev ? (dev[2] ? "arrow-counterclockwise" : { "Change email": "envelope-arrow-up", "Unbind": "link-45deg" }[dev[1]] || "phone-flip") : plus ? "plus-lg" : "dash-lg";
         return '<div class="fm-item" style="cursor:default"><div class="fm-avatar"><i class="bi bi-' + ico + '"></i></div>' +
           '<div class="fm-body"><div class="fm-email">' + esc(title) + (note ? ' <span style="color:var(--text2);font-weight:500">· ' + esc(note) + "</span>" : "") + "</div>" +
           '<div class="fm-meta">' + esc(wlTime(t.created_at)) + " · qoldiq " + esc(formatSom(t.balance_after)) + "</div></div>" +
@@ -8067,7 +8077,8 @@
       ----------------------------------------------------------------------- */
       var DL_SERVICES = {
         device_logout: { title: "Qurilmalardan chiqish", icon: "phone-flip", meta: "shopDlMeta", button: "«Qurilmalardan chiqish»" },
-        change_email: { title: "Email almashtirish", icon: "envelope-arrow-up", meta: "shopCeMeta", button: "«Emailni almashtirish»" }
+        change_email: { title: "Email almashtirish", icon: "envelope-arrow-up", meta: "shopCeMeta", button: "«Emailni almashtirish»" },
+        unbind: { title: "Platformani uzish", icon: "link-45deg", meta: "shopUbMeta", button: "«Platformani uzish»" }
       };
       var dlService = "device_logout";
       var dlCache = {};
@@ -8140,11 +8151,12 @@
         });
       }
 
-      // Do'kon bosh sahifasi (ikkala karta) yoki ochiq ekran yangilanadi.
+      // Do'kon bosh sahifasi (uchala karta) yoki ochiq ekran yangilanadi.
       function loadDeviceLogout() {
         if (dlView) { loadDlHistory(false); return loadDlService(dlService); }
         loadDlService("device_logout");
         loadDlService("change_email");
+        loadDlService("unbind");
       }
       window.loadDeviceLogout = loadDeviceLogout;
 
@@ -8165,11 +8177,12 @@
       }
       function openDeviceLogout() { hapticLight(); showDlView(true, "device_logout"); loadDlService("device_logout"); resetDlHistory(); }
       function openChangeEmail() { hapticLight(); showDlView(true, "change_email"); loadDlService("change_email"); resetDlHistory(); }
+      function openUnbind() { hapticLight(); showDlView(true, "unbind"); loadDlService("unbind"); resetDlHistory(); }
 
       // ---- Tarix (reseller_service_events) ----
       var DLH_STEPS = {
         "send-code": "Kod yuborish", "verify-code1": "1-kod", "verify-code2": "2-kod (yakuniy)", cancel: "Bekor qilish",
-        start: "Boshlash", login: "Kirish kodi", verify_code_old: "Eski email kodi", set_new_email: "Yangi email", confirm: "Tasdiqlash (yakuniy)"
+        start: "Boshlash", login: "Kirish kodi", verify_code_old: "Eski email kodi", set_new_email: "Yangi email", confirm: "Tasdiqlash (yakuniy)", send_code: "Uzish kodi"
       };
       var DLH_REASONS = {
         wrong_code: "Kod noto'g'ri", invalid_code: "Kod formati noto'g'ri", invalid_email: "Email noto'g'ri", invalid_new_email: "Yangi email noto'g'ri",
@@ -8179,7 +8192,7 @@
         not_configured: "Sozlanmagan", maintenance: "Texnik ishlar", provider_disabled: "Provayder o'chirgan", provider_auth: "API kalit muammosi",
         provider_unreachable: "Provayder ulanmayapti", insufficient_balance: "Jebray balansi yetmaydi", timeout: "Vaqt tugadi", network: "Tarmoq xatosi",
         result_unknown: "Natija noma'lum", service_unavailable: "Xizmat ishlamayapti", service_paused: "Xizmat o'chirilgan", not_available: "Mavjud emas",
-        exception: "Server xatosi"
+        invalid_platform: "Platforma topilmadi", exception: "Server xatosi"
       };
       var dlhItems = [];
       var dlhFilter = "";
@@ -8197,6 +8210,7 @@
         return '<span class="dlh-code err">' + esc(e.provider_status || e.http_status || "ERR") + "</span>";
       }
       function dlhEmails(e) {
+        if (e.platform) return e.platform + (e.email ? " · " + e.email : "");
         if (e.new_email && e.email) return e.email + " → " + e.new_email;
         return e.email || e.new_email || "—";
       }
@@ -8278,6 +8292,7 @@
         info += detailRow("bi-hash", "User ID", esc(e.user_id), e.user_id);
         info += detailRow("bi-grid", "Xizmat", esc(DL_SERVICES[e.service] ? DL_SERVICES[e.service].title : e.service));
         info += detailRow("bi-signpost-split", "Bosqich", esc(DLH_STEPS[e.step] || e.step || "—"));
+        if (e.platform) info += detailRow("bi-link-45deg", "Platforma", esc(e.platform));
         if (e.email) info += detailRow("bi-envelope", e.new_email ? "Eski email" : "Email", esc(e.email), e.email);
         if (e.new_email) info += detailRow("bi-envelope-arrow-up", "Yangi email", esc(e.new_email), e.new_email);
         info += detailRow("bi-activity", "Holat", esc(ok ? "success" : (DLH_REASONS[e.reason] || "Xato") + (e.reason ? " (" + e.reason + ")" : "")));
@@ -8335,6 +8350,7 @@
       document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") closeDlMenu(); });
       window.openDeviceLogout = openDeviceLogout;
       window.openChangeEmail = openChangeEmail;
+      window.openUnbind = openUnbind;
       window.closeDeviceLogout = closeDeviceLogout;
 
       function saveDeviceLogoutPrice() {
@@ -8349,7 +8365,7 @@
           btn.disabled = false;
           if (!result.ok || !result.data) { showToast("❌ " + (result.message || "Xatolik"), "error"); return; }
           if (data) data.price = result.data.price;
-          if (wlData && wlData.config) wlData.config[service === "change_email" ? "changeEmailPrice" : "deviceLogoutPrice"] = result.data.price;
+          if (wlData && wlData.config) wlData.config[{ change_email: "changeEmailPrice", unbind: "unbindPrice" }[service] || "deviceLogoutPrice"] = result.data.price;
           renderDeviceLogout();
           showToast("✅ Narx saqlandi: " + formatSom(result.data.price), "success");
         }).catch(function () {

@@ -117,11 +117,14 @@ const ACCOUNT_MINIAPP_URL = cleanEnv(process.env.ACCOUNT_MINIAPP_URL) || `https:
 const DEVICE_LOGOUT_ENABLED = process.env.JEBRAY_DEVICE_LOGOUT_ENABLED === "true";
 // "Email almashtirish" (Jebray changeemail) — env flag + admin panel o'chirgichi (Do'kon).
 const CHANGE_EMAIL_ENABLED = process.env.JEBRAY_CHANGE_EMAIL_ENABLED === "true";
+// "Platformani uzish" (Jebray unbind) — xuddi shunday boshqariladi.
+const UNBIND_ENABLED = process.env.JEBRAY_UNBIND_ENABLED === "true";
 // Shaxsiy kabinet — o'sha Vercel funksiyasi, ?view=cabinet bilan.
 const CABINET_MINIAPP_URL = `${ACCOUNT_MINIAPP_URL}${ACCOUNT_MINIAPP_URL.includes("?") ? "&" : "?"}view=cabinet`;
 // "Qurilmalardan chiqish" — alohida yengil Mini App (api/device-logout.html).
 const DEVICE_LOGOUT_MINIAPP_URL = `${ACCOUNT_MINIAPP_URL}${ACCOUNT_MINIAPP_URL.includes("?") ? "&" : "?"}view=device_logout`;
 const CHANGE_EMAIL_MINIAPP_URL = `${ACCOUNT_MINIAPP_URL}${ACCOUNT_MINIAPP_URL.includes("?") ? "&" : "?"}view=change_email`;
+const UNBIND_MINIAPP_URL = `${ACCOUNT_MINIAPP_URL}${ACCOUNT_MINIAPP_URL.includes("?") ? "&" : "?"}view=unbind`;
 // "Balansni to'ldirish" — kabinet ochilishi bilan to'ldirish oynasi chiqadi.
 const CABINET_TOPUP_URL = `${CABINET_MINIAPP_URL}&open=topup`;
 // Limit tugaganda: kabinet Do'kon → Limitlar bo'limida ochiladi.
@@ -143,6 +146,7 @@ const FEATURE_ACTIONS = Object.freeze({
   ML_LINK: "ml_link",
   DEVICE_LOGOUT: "device_logout",
   CHANGE_EMAIL: "change_email",
+  UNBIND: "unbind",
 });
 const DAILY_REPORT_ACTION_KEYS = Object.freeze({
   start: "label_start",
@@ -153,6 +157,7 @@ const DAILY_REPORT_ACTION_KEYS = Object.freeze({
   ml_link: "label_ml_link",
   device_logout: "label_device_logout",
   change_email: "label_change_email",
+  unbind: "label_unbind",
 });
 function getDailyReportActionLabel(action, lang) {
   const key = DAILY_REPORT_ACTION_KEYS[action];
@@ -1123,6 +1128,11 @@ async function handleMessage(message, updateMeta = {}) {
     return;
   }
 
+  if (isCommand(text, "unbind") || isTranslatedKeyboardButton(text, "btn_unbind")) {
+    await handleResellerServiceIntro(chatId, user, "unbind");
+    return;
+  }
+
   if (isCommand(text, "language") || isCommand(text, "til")) {
     await handleLanguageCommand(chatId, user);
     return;
@@ -1913,6 +1923,7 @@ const SHOP_FM_PAGE_SIZE = 10;
 const SHOP_EXIT_BUTTON_KEYS = [
   "btn_device_logout",
   "btn_change_email",
+  "btn_unbind",
   "btn_check",
   "btn_check_again",
   "btn_full_info",
@@ -6208,6 +6219,9 @@ function getCommandsText(user = {}) {
   if (CHANGE_EMAIL_ENABLED) {
     commands.splice(commands.length - 1, 0, t("cmd_change_email", lang));
   }
+  if (UNBIND_ENABLED) {
+    commands.splice(commands.length - 1, 0, t("cmd_unbind", lang));
+  }
 
   if (isAdmin(user.id)) {
     commands.push(
@@ -6254,6 +6268,12 @@ function buildBotCommands(lang) {
       description: "Akkaunt emailini almashtirish",
     });
   }
+  if (UNBIND_ENABLED) {
+    commands.splice(commands.length - 1, 0, {
+      command: "unbind",
+      description: "Akkauntdan platformani uzish",
+    });
+  }
 
   return commands;
 }
@@ -6281,13 +6301,22 @@ const RESELLER_SERVICES = Object.freeze({
     open: "svc_open_ce",
     unavailable: "change_email_unavailable",
   },
+  unbind: {
+    enabled: () => UNBIND_ENABLED,
+    url: () => getUnbindMiniAppUrl(),
+    priceKey: "unbindPrice",
+    defaultPrice: 10000,
+    intro: "svc_ub_intro",
+    open: "svc_open_ub",
+    unavailable: "unbind_unavailable",
+  },
 });
 const RESELLER_DEFAULT_PRICE = 25000;
 
 // Narx (bot_settings.wallet_config) va admin o'chirgichi (service_toggles:<bot_id>)
 // admin panelda (Do'kon) — bitta so'rov bilan o'qiladi.
-async function getResellerServiceSettings(service, priceKey) {
-  if (!isSupabaseConfigured()) return { price: RESELLER_DEFAULT_PRICE, enabled: true };
+async function getResellerServiceSettings(service, priceKey, defaultPrice = RESELLER_DEFAULT_PRICE) {
+  if (!isSupabaseConfigured()) return { price: defaultPrice, enabled: true };
   try {
     const keys = ["wallet_config", SERVICE_TOGGLES_KEY].map((k) => `"${k}"`).join(",");
     const rows = await supabaseRequest(`/bot_settings?key=in.(${encodeURIComponent(keys)})&select=key,value`);
@@ -6296,12 +6325,12 @@ async function getResellerServiceSettings(service, priceKey) {
     const toggles = list.find((row) => row.key === SERVICE_TOGGLES_KEY);
     const price = Number(wallet && wallet.value && wallet.value[priceKey]);
     return {
-      price: Number.isInteger(price) && price > 0 ? price : RESELLER_DEFAULT_PRICE,
+      price: Number.isInteger(price) && price > 0 ? price : defaultPrice,
       enabled: serviceToggles.normalizeServiceToggles(toggles ? toggles.value : null)[service] !== false,
     };
   } catch (error) {
     console.error("[RESELLER_SETTINGS_ERROR]", priceKey, error.message);
-    return { price: RESELLER_DEFAULT_PRICE, enabled: true };
+    return { price: defaultPrice, enabled: true };
   }
 }
 
@@ -6314,7 +6343,7 @@ async function handleResellerServiceIntro(chatId, user, service) {
     return;
   }
 
-  const [settings, balance] = await Promise.all([getResellerServiceSettings(service, cfg.priceKey), getWalletBalance(user.id)]);
+  const [settings, balance] = await Promise.all([getResellerServiceSettings(service, cfg.priceKey, cfg.defaultPrice), getWalletBalance(user.id)]);
   // Admin panelda vaqtincha o'chirilgan — hech kimda (admin ham) ishlamaydi.
   if (!settings.enabled) {
     await sendMessage(chatId, t("svc_paused", lang), mainKeyboard(user));
@@ -6351,6 +6380,14 @@ function getChangeEmailMiniAppUrl() {
   }
 }
 
+function getUnbindMiniAppUrl() {
+  try {
+    return new URL(UNBIND_MINIAPP_URL).protocol === "https:" ? UNBIND_MINIAPP_URL : null;
+  } catch {
+    return null;
+  }
+}
+
 function getDeviceLogoutMiniAppUrl() {
   try {
     return new URL(DEVICE_LOGOUT_MINIAPP_URL).protocol === "https:" ? DEVICE_LOGOUT_MINIAPP_URL : null;
@@ -6375,6 +6412,7 @@ const COMMAND_DESCRIPTIONS = Object.freeze({
     feedback: "Написать отзыв🌐",
     device_logout: "Выйти со всех устройств",
     change_email: "Сменить email аккаунта",
+    unbind: "Отвязать платформу от аккаунта",
     help: "Инструкция🤓",
   },
   en: {
@@ -6387,6 +6425,7 @@ const COMMAND_DESCRIPTIONS = Object.freeze({
     feedback: "Send feedback🌐",
     device_logout: "Log out of all devices",
     change_email: "Change account email",
+    unbind: "Unlink a platform from the account",
     help: "How to use🤓",
   },
 });
@@ -6723,6 +6762,7 @@ const LEGACY_ACTION_LABELS = Object.freeze({
 const JEBRAY_STAT_LABELS = Object.freeze({
   logout: "📱 Qurilmadan chiqish",
   changeemail: "✉️ Email almashtirish",
+  unbind: "🔗 Platformani uzish",
   check: "📋 Check",
   cekban: "🚫 Ban tekshiruv",
   find: "🔍 Nik bo'yicha qidiruv",
@@ -6734,7 +6774,7 @@ const JEBRAY_STAT_LABELS = Object.freeze({
 // verify, cancel, xatolar ham), pul esa faqat yakuniy muvaffaqiyatda yechiladi.
 // Shuning uchun bu ikkisi uchun asosiy son bizning bot_usage_events'dagi
 // muvaffaqiyatli (to'langan) amallar (Jebray so'rovlari ko'rsatilmaydi).
-const JEBRAY_PAID_ACTIONS = Object.freeze({ logout: "device_logout", changeemail: "change_email" });
+const JEBRAY_PAID_ACTIONS = Object.freeze({ logout: "device_logout", changeemail: "change_email", unbind: "unbind" });
 
 function getJebrayStatsLines(jebray, actions = null) {
   const lines = ["💳 <b>Jebray Reseller API</b>"];
@@ -7173,6 +7213,7 @@ function mainKeyboard(user = {}) {
   //   [Server aniqlash][To'liq ma'lumot]
   //   [Parolni tiklash][Profil][Do'kon]
   //   [Qurilmalarni chiqarish][Email almashtirish]   — xizmat yoqilgan bo'lsa
+  //   [Platformani uzish]                            — xizmat yoqilgan bo'lsa
   //   [Shaxsiy kabinet]
   // Adminlarda kabinet ustida [Admin panel][Statistika]. Til (/language) va
   // Foydalanuvchilar tugmalari menyudan olingan — buyruqlar ishlayveradi.
@@ -7194,6 +7235,8 @@ function mainKeyboard(user = {}) {
   if (DEVICE_LOGOUT_ENABLED && getDeviceLogoutMiniAppUrl()) services.push({ text: t("btn_device_logout", lang) });
   if (CHANGE_EMAIL_ENABLED && getChangeEmailMiniAppUrl()) services.push({ text: t("btn_change_email", lang) });
   if (services.length) keyboard.push(services);
+  // Alohida qator: uchta tugma bir qatorda telefonga sig'maydi.
+  if (UNBIND_ENABLED && getUnbindMiniAppUrl()) keyboard.push([{ text: t("btn_unbind", lang) }]);
 
   if (isAdmin(user.id)) {
     keyboard.push([{ text: BUTTON_ADMIN_PANEL, web_app: { url: MINIAPP_URL } }, { text: t("btn_stats", lang) }]);

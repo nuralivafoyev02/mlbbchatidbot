@@ -306,6 +306,160 @@ async function requestChangeEmail(input, options = {}) {
   return result;
 }
 
+// ---------------------------------------------------------------------------
+// Platformani uzish — POST /reseller/v1/unbind/* (hujjat:
+// https://api.jebray.com/reseller/docs). Har bosqich alohida manzil:
+//   start(email)                    → login/send-otp: emailga kirish kodi, session_id
+//   login(session_id, code)         → login/verify-otp: bog'langan platformalar ro'yxati
+//   send_code(session_id, index)    → send-otp: tanlangan platforma uchun uzish kodi
+//   confirm(session_id, code)       → confirm: FAQAT shu yerda provayder pul yechadi
+//   cancel(session_id)              → cancel: bepul
+// Bitta sessiya oxirgi harakatdan 60 daqiqa yashaydi; send_code + confirm
+// qolgan platformalar (yangi index'lar) uchun takrorlanadi, har biri alohida pullik.
+// ---------------------------------------------------------------------------
+const UNBIND_PATHS = Object.freeze({
+  start: "/reseller/v1/unbind/login/send-otp",
+  login: "/reseller/v1/unbind/login/verify-otp",
+  send_code: "/reseller/v1/unbind/send-otp",
+  confirm: "/reseller/v1/unbind/confirm",
+  cancel: "/reseller/v1/unbind/cancel",
+});
+
+function validateUnbindInput(input) {
+  const step = String(input?.step || "");
+  if (!Object.hasOwn(UNBIND_PATHS, step)) throw new JebrayResellerError("invalid_input");
+
+  if (step === "start") {
+    const email = String(input?.email || "").trim();
+    if (email.length > 254 || !EMAIL_RE.test(email)) throw new JebrayResellerError("invalid_email");
+    return { step, email };
+  }
+
+  const sessionId = String(input?.sessionId || "").trim();
+  if (!SESSION_RE.test(sessionId)) throw new JebrayResellerError("session_expired");
+  const out = { step, sessionId };
+  if (step === "login" || step === "confirm") {
+    const code = String(input?.code || "").trim();
+    if (!CODE_RE.test(code)) throw new JebrayResellerError("invalid_code");
+    out.code = code;
+  }
+  if (step === "send_code") {
+    const index = Number(input?.platformIndex);
+    if (!Number.isInteger(index) || index < 0 || index > 100) throw new JebrayResellerError("invalid_platform");
+    out.platformIndex = index;
+  }
+  return out;
+}
+
+function classifyUnbindError(status, payload, step) {
+  const error = String(payload?.error || payload?.message || "").toLowerCase();
+  if (status === 401 || status === 403 || /api key|unauthori[sz]ed|forbidden|plan reseller/.test(error)) return "provider_auth";
+  if (status === 402 || /saldo tidak cukup|insufficient (balance|funds)/.test(error)) return "insufficient_balance";
+  if (status === 429 || /terlalu banyak|too many/.test(error)) return "rate_limited";
+  if (status === 503 || PROVIDER_DISABLED_RE.test(error) || /sedang tidak tersedia/.test(error)) return "provider_disabled";
+  if (status === 404 && !/akun|email|platform/.test(error)) return "session_expired";
+  if (/sesi\b.*(habis|tidak ditemukan|kedaluwarsa|kadaluarsa|berakhir)|session (not found|expired)/.test(error)) return "session_expired";
+  if (/kode.*(salah|tidak valid|tidak sesuai|kedaluwarsa|kadaluarsa|expired)|(wrong|invalid|incorrect).*code|code.*(expired|invalid)/.test(error)) return "wrong_code";
+  // Uzish yakuniy bosqichda bajarilgan-bajarilmagani noma'lum — pul qaytarilmaydi, admin tekshiradi.
+  if (step === "confirm" && status >= 500) return "result_unknown";
+  if (/gagal terhubung|(tidak dapat|tidak bisa) terhubung|failed to connect|(could not|unable to) connect/.test(error)) return "provider_unreachable";
+  if (/gagal (mengirim|kirim)|tidak dapat mengirim|(failed|unable) to send|could not send/.test(error)) return "code_send_failed";
+  if (/(akun|email).*(tidak (ditemukan|terdaftar))|account not found|not registered/.test(error)) return "account_not_found";
+  if (/platform/.test(error)) return "invalid_platform";
+  if (/email/.test(error)) return "invalid_email";
+  return status >= 500 ? "service_unavailable" : "request_failed";
+}
+
+function normalizePlatforms(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter((item) => Number.isInteger(Number(item?.index)) && String(item?.platform || "").trim())
+    .slice(0, 30)
+    .map((item) => ({
+      index: Number(item.index),
+      platform: String(item.platform).trim().slice(0, 40),
+      name: String(item.name ?? "").trim().slice(0, 80),
+    }));
+}
+
+async function requestUnbind(input, options = {}) {
+  const parsed = validateUnbindInput(input);
+  const { step } = parsed;
+  const apiKey = String(options.apiKey ?? process.env.JEBRAY_RESELLER_API_KEY ?? "").trim();
+  if (!apiKey) throw new JebrayResellerError("not_configured");
+
+  const baseUrl = String(options.baseUrl || process.env.JEBRAY_RESELLER_API_URL || DEFAULT_BASE_URL)
+    .trim()
+    .replace(/\/+$/, "");
+  let url;
+  try {
+    url = new URL(`${baseUrl}${UNBIND_PATHS[step]}`);
+  } catch {
+    throw new JebrayResellerError("not_configured");
+  }
+  if (url.protocol !== "https:") throw new JebrayResellerError("not_configured");
+
+  const body = step === "start" ? { email: parsed.email } : { session_id: parsed.sessionId };
+  if (parsed.code) body.otp = parsed.code;
+  if (step === "send_code") body.platform_index = parsed.platformIndex;
+
+  // api/account.js maxDuration (vercel.json) dan kichik bo'lishi shart: funksiya
+  // confirm paytida to'xtatilsa, yechilgan pul na qaytariladi, na xabar qilinadi.
+  const timeoutMs = Math.min(Math.max(Number(options.timeoutMs) || 20000, 1000), 20000);
+  const fetchImpl = options.fetchImpl || ((...args) => fetch(...args));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let response;
+  let responseText;
+  try {
+    response = await fetchImpl(url.toString(), {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json", "X-API-Key": apiKey },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    responseText = await response.text();
+  } catch (error) {
+    if (step === "confirm") throw new JebrayResellerError("result_unknown");
+    throw new JebrayResellerError(error?.name === "AbortError" ? "timeout" : "network");
+  } finally {
+    clearTimeout(timer);
+  }
+
+  let payload = null;
+  try {
+    payload = JSON.parse(responseText);
+  } catch {
+    throw new JebrayResellerError(step === "confirm" ? "result_unknown" : "service_unavailable", response.status);
+  }
+
+  if (!response.ok || payload?.success !== true) {
+    throw new JebrayResellerError(
+      classifyUnbindError(response.status, payload, step),
+      response.status,
+      Number.isInteger(payload?.remaining) && payload.remaining >= 0 ? payload.remaining : null,
+      String(payload?.error || payload?.message || "").slice(0, 160)
+    );
+  }
+
+  const result = { ok: true, step };
+  if (step === "start") {
+    const sessionId = String(payload.session_id || "").trim();
+    if (!SESSION_RE.test(sessionId)) throw new JebrayResellerError("service_unavailable", response.status);
+    result.sessionId = sessionId;
+  }
+  if (step === "login") {
+    // Ro'yxat umuman kelmasa — "platforma yo'q" deb emas, nosozlik deb olinadi.
+    if (!Array.isArray(payload.platforms)) throw new JebrayResellerError("service_unavailable", response.status);
+    result.platforms = normalizePlatforms(payload.platforms);
+  }
+  if (step === "send_code") result.platform = String(payload.platform || "").trim().slice(0, 40) || null;
+  if (step === "confirm") {
+    result.platforms = normalizePlatforms(payload.remaining_platforms);
+    result.cost = Number.isFinite(Number(payload.cost)) ? Number(payload.cost) : null;
+  }
+  return result;
+}
+
 // Admin statistikasi uchun: GET /reseller/v1/me (bepul) — balans va xizmatlar
 // bo'yicha jami foydalanish. Javobdagi api_key qaytarilmaydi.
 const ACCOUNT_PATH = "/reseller/v1/me";
@@ -361,6 +515,8 @@ module.exports = {
   JebrayResellerError,
   requestChangeEmail,
   requestDeviceLogout,
+  requestUnbind,
   validateChangeEmailInput,
   validateDeviceLogoutInput,
+  validateUnbindInput,
 };

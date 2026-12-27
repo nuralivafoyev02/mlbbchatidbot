@@ -284,6 +284,61 @@ function buildChangeEmailDoneText(lang, { oldEmail, newEmail, price, balance }) 
   }).join("\n");
 }
 
+// Asosiy guruhga — kim "Platformani uzish" xizmatidan foydalangani. Email yozilmaydi.
+function buildMainGroupUnbindText(user, platform, price) {
+  const mention = user.username
+    ? `@${escapeHtml(user.username)}`
+    : `<a href="tg://user?id=${escapeHtml(user.id)}">${escapeHtml(user.first_name || "Foydalanuvchi")}</a>`;
+  return [
+    "#sotuv #unbind",
+    `🔗 ${mention} akkauntidan ${platform ? `<b>${escapeHtml(platform)}</b> platformasini` : "platformani"} uzdi — <b>${escapeHtml(formatSom(price))}</b>.`,
+  ].join("\n");
+}
+
+const UNBIND_DONE_TEXT = {
+  uz: (d) => [
+    "✅ <b>Platforma akkauntdan uzildi</b>",
+    "",
+    `🔗 Platforma: <b>${d.platform}</b>`,
+    `📧 Akkaunt: <code>${d.email}</code>`,
+    `💳 Balansdan yechildi: <b>${d.price}</b>`,
+    `💰 Qoldiq: <b>${d.balance}</b>`,
+    "",
+    "Endi bu platforma orqali akkauntga kirib bo'lmaydi. Moonton email va parolingizni saqlab qo'ying.",
+  ],
+  ru: (d) => [
+    "✅ <b>Платформа отвязана от аккаунта</b>",
+    "",
+    `🔗 Платформа: <b>${d.platform}</b>`,
+    `📧 Аккаунт: <code>${d.email}</code>`,
+    `💳 Списано с баланса: <b>${d.price}</b>`,
+    `💰 Остаток: <b>${d.balance}</b>`,
+    "",
+    "Войти в аккаунт через эту платформу больше нельзя. Сохраните email и пароль Moonton.",
+  ],
+  en: (d) => [
+    "✅ <b>Platform unlinked from the account</b>",
+    "",
+    `🔗 Platform: <b>${d.platform}</b>`,
+    `📧 Account: <code>${d.email}</code>`,
+    `💳 Charged from balance: <b>${d.price}</b>`,
+    `💰 Balance left: <b>${d.balance}</b>`,
+    "",
+    "This platform can no longer be used to sign in. Keep your Moonton email and password safe.",
+  ],
+};
+
+function buildUnbindDoneText(lang, { email, platform, price, balance }) {
+  const unit = lang === "ru" ? "сум" : lang === "en" ? "UZS" : "so'm";
+  const fmt = (v) => `${String(Math.max(0, Math.round(Number(v) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} ${unit}`;
+  return (UNBIND_DONE_TEXT[lang] || UNBIND_DONE_TEXT.uz)({
+    email: escapeHtml(email || "—"),
+    platform: escapeHtml(platform || "—"),
+    price: fmt(price),
+    balance: fmt(balance),
+  }).join("\n");
+}
+
 // bonus — { amount, percent } (redeem kodidagi top-up bonusi), bo'lmasa null.
 function buildTopupCreditedText(amount, balance, bonus = null) {
   const bonusAmount = Number(bonus?.amount) || 0;
@@ -433,6 +488,8 @@ module.exports = {
   buildMainGroupSaleText,
   buildChangeEmailDoneText,
   buildDeviceLogoutDoneText,
+  buildUnbindDoneText,
+  buildMainGroupUnbindText,
   buildMainGroupChangeEmailText,
   buildMainGroupDeviceLogoutText,
   buildMainGroupAdminCreditText,

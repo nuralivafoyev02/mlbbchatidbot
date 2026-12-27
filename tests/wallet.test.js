@@ -475,11 +475,11 @@ test("wallet admin: requires login; refund / manual topup / adjust call the RPCs
     assert.equal((await call("shop_dl_toggle", { enabled: "maybe" }, cookie)).payload.error, "invalid_request");
     const off = await call("shop_dl_toggle", { service: "device_logout", enabled: false }, cookie);
     assert.deepEqual([off.payload.data.state.enabled, off.payload.data.state.toggleOn], [false, false]);
-    assert.deepEqual(settings.get("service_toggles:123"), { device_logout: false, change_email: true });
+    assert.deepEqual(settings.get("service_toggles:123"), { device_logout: false, change_email: true, unbind: true });
     assert.equal((await call("shop_dl_get", {}, cookie)).payload.data.state.enabled, false);
     await call("shop_dl_toggle", { service: "change_email", enabled: false }, cookie);
     await call("shop_dl_toggle", { service: "device_logout", enabled: true }, cookie);
-    assert.deepEqual(settings.get("service_toggles:123"), { device_logout: true, change_email: false });
+    assert.deepEqual(settings.get("service_toggles:123"), { device_logout: true, change_email: false, unbind: true });
     delete process.env.JEBRAY_DEVICE_LOGOUT_ENABLED;
     delete process.env.JEBRAY_RESELLER_API_KEY;
     assert.equal((await call("shop_dl_save", { price: "1000" })).status, 401);

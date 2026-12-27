@@ -11,7 +11,7 @@
       "maxDuration": 15
     },
     "api/account.js": {
-      "maxDuration": 15
+      "maxDuration": 30
     },
     "api/daily-report.js": {
       "maxDuration": 10

@@ -1367,6 +1367,7 @@ const WALLET_ERROR_TEXTS = {
   max_invalid: "Eng ko'p summa eng kamidan kichik bo'lmasin",
   device_logout_price_invalid: "Qurilmalardan chiqish narxi 1 dan 1 000 000 000 so'mgacha bo'lishi kerak",
   change_email_price_invalid: "Email almashtirish narxi 1 dan 1 000 000 000 so'mgacha bo'lishi kerak",
+  unbind_price_invalid: "Platformani uzish narxi 1 dan 1 000 000 000 so'mgacha bo'lishi kerak",
   invalid_amount: "Summa noto'g'ri",
   insufficient_funds: "Balansda buncha mablag' yo'q",
   not_found: "Topilmadi",
@@ -1505,10 +1506,11 @@ async function handleWalletOverview(req, res) {
 // Do'kon → Qurilmalardan chiqish: narx (wallet_config.deviceLogoutPrice) va
 // qisqa statistika (ledger: kind=admin, note "Device logout[ refund]…").
 // Pullik Jebray xizmatlari: narx (wallet_config) va ledger statistikasi
-// (kind=admin, note "Device logout…" / "Change email…").
+// (kind=admin, note "Device logout…" / "Change email…" / "Unbind…").
 const RESELLER_ADMIN_SERVICES = {
   device_logout: { flag: "JEBRAY_DEVICE_LOGOUT_ENABLED", priceKey: "deviceLogoutPrice", note: "Device logout", error: "device_logout_price_invalid" },
   change_email: { flag: "JEBRAY_CHANGE_EMAIL_ENABLED", priceKey: "changeEmailPrice", note: "Change email", error: "change_email_price_invalid" },
+  unbind: { flag: "JEBRAY_UNBIND_ENABLED", priceKey: "unbindPrice", note: "Unbind", error: "unbind_price_invalid" },
 };
 
 function resellerService(body) {
@@ -1582,7 +1584,8 @@ async function handleShopDeviceLogoutHistory(req, res, body) {
   const before = /^\d{1,18}$/.test(String(body.before ?? "")) ? String(body.before) : null;
   const status = body.status === "success" || body.status === "error" ? body.status : null;
   const params = new URLSearchParams({
-    select: SHOP_DL_HISTORY_FIELDS,
+    // platform — 035 migratsiyasi; qolgan xizmatlar usiz ham ishlayveradi.
+    select: svc.name === "unbind" ? `${SHOP_DL_HISTORY_FIELDS},platform` : SHOP_DL_HISTORY_FIELDS,
     service: `eq.${svc.name}`,
     order: "id.desc",
     limit: String(SHOP_DL_HISTORY_PAGE + 1),

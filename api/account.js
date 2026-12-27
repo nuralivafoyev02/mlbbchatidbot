@@ -35,6 +35,8 @@ const {
   buildMainGroupDeviceLogoutText,
   buildChangeEmailDoneText,
   buildMainGroupChangeEmailText,
+  buildUnbindDoneText,
+  buildMainGroupUnbindText,
   maskEmail,
 } = require("./_shop-notify.js");
 const { injectTelegramShell } = require("./_tg-shell.js");
@@ -43,8 +45,10 @@ const {
   JebrayResellerError,
   requestChangeEmail,
   requestDeviceLogout,
+  requestUnbind,
   validateChangeEmailInput,
   validateDeviceLogoutInput,
+  validateUnbindInput,
 } = require("./_jebray-reseller.js");
 const { enrichPremiumEmojis } = require("./_premium-emoji.js");
 const { verifyCabinetLaunchToken } = require("./_cabinet-launch.js");
@@ -68,6 +72,8 @@ function getConfig() {
     deviceLogoutEnabled: process.env.JEBRAY_DEVICE_LOGOUT_ENABLED === "true",
     // Email almashtirish — env flag + admin panel o'chirgichi (Do'kon).
     changeEmailEnabled: process.env.JEBRAY_CHANGE_EMAIL_ENABLED === "true",
+    // Platformani uzish (Google, Facebook, TikTok...) — xuddi shunday boshqariladi.
+    unbindEnabled: process.env.JEBRAY_UNBIND_ENABLED === "true",
     // Admin panel (Do'kon) o'chirgichi — shu botning kaliti (api/_service-toggles.js).
     serviceTogglesKey: serviceToggles.serviceTogglesKey(process.env.TELEGRAM_BOT_TOKEN),
   };
@@ -75,8 +81,14 @@ function getConfig() {
 
 // Xizmat holati: available — muhitda sozlangan (env flag + Jebray kaliti);
 // paused — admin panelda vaqtincha o'chirilgan; enabled — foydalanuvchi ishlata oladi.
+const SERVICE_FLAG_KEYS = Object.freeze({
+  device_logout: "deviceLogoutEnabled",
+  change_email: "changeEmailEnabled",
+  unbind: "unbindEnabled",
+});
+
 async function resellerServiceStatus(config, service) {
-  const flag = service === "change_email" ? config.changeEmailEnabled : config.deviceLogoutEnabled;
+  const flag = config[SERVICE_FLAG_KEYS[service]];
   const available = Boolean(flag && config.resellerApiKey);
   if (!flag) return { available: false, paused: false, enabled: false };
   const toggles = await serviceToggles.loadServiceToggles(storeRequest(config), config.serviceTogglesKey);
@@ -95,6 +107,7 @@ module.exports = async function handler(req, res) {
       if (view === "cabinet") return serveCabinet(res);
       if (view === "device_logout") return serveDeviceLogout(res);
       if (view === "change_email") return serveChangeEmail(res);
+      if (view === "unbind") return serveUnbind(res);
       return serveApp(res);
     }
 
@@ -152,6 +165,11 @@ module.exports = async function handler(req, res) {
         return await handleChangeEmailBootstrap(res, ctx);
       case "change_email":
         return await withServiceJournal("change_email", res, ctx, handleChangeEmail);
+      // Platformani uzish sahifasi (?view=unbind).
+      case "ub_bootstrap":
+        return await handleUnbindBootstrap(res, ctx);
+      case "unbind":
+        return await withServiceJournal("unbind", res, ctx, handleUnbind);
       // Shaxsiy kabinet (?view=cabinet)
       case "cabinet":
         return await handleCabinet(res, ctx);
@@ -277,7 +295,7 @@ const DEVICE_LOGOUT_ALERT_COOLDOWN_MS = 10 * 60 * 1000;
 // Dasturchiga (@vafoyev_n) best-effort xabar. Sozlama xatolari (kalit, provayder balansi)
 // har so'rovda takrorlanmasligi uchun 10 daqiqada bir marta.
 async function alertDeviceLogout(config, user, reason, details = {}) {
-  const throttled = ["provider_auth", "insufficient_balance", "not_configured", "ce_not_configured", "provider_disabled", "ce_provider_disabled"].includes(reason);
+  const throttled = ["provider_auth", "insufficient_balance", "not_configured", "ce_not_configured", "ub_not_configured", "provider_disabled", "ce_provider_disabled", "ub_provider_disabled"].includes(reason);
   if (throttled) {
     const last = deviceLogoutAlertedAt.get(reason) || 0;
     if (Date.now() - last < DEVICE_LOGOUT_ALERT_COOLDOWN_MS) return;
@@ -294,6 +312,10 @@ async function alertDeviceLogout(config, user, reason, details = {}) {
     ce_provider_disabled: "Email almashtirish: Jebray xizmatni o'z tomonida o'chirgan — admin paneldan pauza qiling",
     ce_result_unknown: "Email almashtirish: natija noma'lum, pul yechilgan va QAYTARILMAGAN",
     ce_charge_refund_failed: "Email almashtirish: provayder rad etdi, lekin pul QAYTARILMADI",
+    ub_not_configured: "Platformani uzish: API kaliti sozlanmagan",
+    ub_provider_disabled: "Platformani uzish: Jebray xizmatni o'z tomonida o'chirgan — admin paneldan pauza qiling",
+    ub_result_unknown: "Platformani uzish: natija noma'lum, pul yechilgan va QAYTARILMAGAN",
+    ub_charge_refund_failed: "Platformani uzish: provayder rad etdi, lekin pul QAYTARILMADI",
   };
   const lines = [
     `⚠️ <b>${escapeHtml(titles[reason] || reason)}</b>`,
@@ -302,6 +324,7 @@ async function alertDeviceLogout(config, user, reason, details = {}) {
   ];
   if (details.email) lines.push(`Email: <code>${escapeHtml(details.email)}</code>`);
   if (details.emailNew) lines.push(`Yangi email: <code>${escapeHtml(details.emailNew)}</code>`);
+  if (details.platform) lines.push(`Platforma: ${escapeHtml(details.platform)}`);
   if (details.price) lines.push(`Summa: ${escapeHtml(details.price)}`);
   if (details.status) lines.push(`Provayder HTTP: ${escapeHtml(details.status)}`);
   try {
@@ -322,7 +345,8 @@ function deviceLogoutNote(base, email) {
 // Admin panel → "Bugun jami tekshirishlar" va kunlik hisobot bot_usage_events
 // dan sanaydi — muvaffaqiyatli chiqish action=device_logout bo'lib yoziladi.
 // ---------------------------------------------------------------------------
-// Device logout / email almashtirish jurnali (034_reseller_service_events).
+// Device logout / email almashtirish / platformani uzish jurnali (034 + 035
+// reseller_service_events).
 // Handler javobi avval yoziladi, keyin jurnalga qator qo'shiladi va shundan
 // keyingina mijozga yuboriladi (Vercel javobdan keyin funksiyani to'xtatadi).
 // Handler provayder tafsilotini ctx.journal ga qo'yadi. Parol va kod yozilmaydi.
@@ -378,6 +402,8 @@ async function logServiceEvent({ config, user, body }, service, journal, outcome
       new_email: journalEmail(journal.newEmail || body.emailNew),
       amount: ok && Number.isFinite(Number(payload.chargedAmount)) ? Number(payload.chargedAmount) : null,
     };
+    // platform ustuni 035 da qo'shilgan — boshqa xizmatlar unga bog'liq bo'lmasin.
+    if (service === "unbind") row.platform = journal.platform || null;
     await supabaseRequest(config, "/reseller_service_events", { method: "POST", prefer: "return=minimal", body: row });
   } catch (error) {
     console.error("[SERVICE_JOURNAL]", service, error?.message);
@@ -577,17 +603,17 @@ function changeEmailSecret(config) {
   return `${config.botToken}:change-email`;
 }
 
-function sealChangeEmailSession(config, userId, sessionId) {
-  const sig = require("node:crypto").createHmac("sha256", changeEmailSecret(config)).update(`${userId}:${sessionId}`).digest("base64url").slice(0, 22);
+function sealChangeEmailSession(config, userId, sessionId, secret = changeEmailSecret(config)) {
+  const sig = require("node:crypto").createHmac("sha256", secret).update(`${userId}:${sessionId}`).digest("base64url").slice(0, 22);
   return `${sessionId}.${sig}`;
 }
 
-function openChangeEmailSession(config, userId, token) {
+function openChangeEmailSession(config, userId, token, secret = changeEmailSecret(config)) {
   const text = String(token || "");
   const dot = text.lastIndexOf(".");
   if (dot <= 0) return null;
   const sessionId = text.slice(0, dot);
-  const expected = sealChangeEmailSession(config, userId, sessionId);
+  const expected = sealChangeEmailSession(config, userId, sessionId, secret);
   const a = Buffer.from(expected);
   const b = Buffer.from(text);
   return a.length === b.length && require("node:crypto").timingSafeEqual(a, b) ? sessionId : null;
@@ -799,6 +825,195 @@ async function notifyChangeEmailDone(config, user, { oldEmail, newEmail, price, 
 }
 
 // "Mening akkauntim": egasiga uning Arena JWT'si (Mini App Arena'ga o'zi boradi).
+// ---------------------------------------------------------------------------
+// Platformani uzish (Jebray /reseller/v1/unbind/*) — email almashtirish bilan bir
+// xil qoida: balans boshida tekshiriladi, pul FAQAT confirm bosqichida yechiladi,
+// provayder rad etsa qaytariladi, natija noma'lum bo'lsa admin ogohlantiriladi.
+// Bitta sessiyada bir nechta platforma ketma-ket uziladi — har biri alohida to'lov.
+// ---------------------------------------------------------------------------
+const unbindInFlight = new Set();
+
+function unbindSecret(config) {
+  return `${config.botToken}:unbind`;
+}
+
+function unbindNote(base, platform, email) {
+  return [base, platform, maskEmail(email)].filter(Boolean).join(" · ");
+}
+
+// Platforma nomi confirm so'rovida mijozdan keladi (provayder uni qaytarmaydi) —
+// faqat ko'rsatish uchun; ledger ajratkichi "·" va boshqa belgilar o'tmaydi.
+function cleanPlatform(value) {
+  return String(value || "").replace(/[^\p{L}\p{N} ._+()-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 40);
+}
+
+async function handleUnbindBootstrap(res, { config, user }) {
+  const status = await resellerServiceStatus(config, "unbind");
+  const wallet = status.enabled ? createWalletFor(config) : null;
+  const [lang, walletConfig, balance] = await Promise.all([
+    loadPreferredLanguage(config, user),
+    wallet ? wallet.getConfig() : null,
+    wallet ? wallet.getBalance(user.id) : null,
+  ]);
+  const price = walletConfig?.unbindPrice || walletLib.TOPUP_DEFAULTS.unbindPrice;
+  return json(res, 200, {
+    ok: true,
+    lang,
+    enabled: status.enabled,
+    paused: status.paused,
+    price,
+    balance: wallet ? Number(balance) : null,
+    affordable: Boolean(wallet) && Number(balance) >= price,
+    botUsername: config.botUsername || null,
+  });
+}
+
+const UNBIND_STATUS = { ...CHANGE_EMAIL_STATUS, invalid_platform: 400 };
+
+async function handleUnbind(res, { config, user, body, journal = {} }) {
+  if (!config.unbindEnabled) {
+    return json(res, 404, { ok: false, error: "not_available" });
+  }
+  const step = String(body.step || "");
+  if (step !== "cancel" && (await resellerServiceStatus(config, "unbind")).paused) {
+    return json(res, 503, { ok: false, error: "service_paused" });
+  }
+  if (!config.resellerApiKey) {
+    await alertDeviceLogout(config, user, "ub_not_configured");
+    return json(res, 503, { ok: false, error: "not_configured" });
+  }
+
+  const userId = String(user.id);
+  let sessionId = null;
+  if (step && step !== "start") {
+    sessionId = openChangeEmailSession(config, userId, body.session, unbindSecret(config));
+    if (!sessionId) return json(res, 410, { ok: false, error: "session_expired" });
+  }
+
+  let input;
+  try {
+    input = validateUnbindInput({ ...body, sessionId });
+  } catch (error) {
+    const reason = error instanceof JebrayResellerError ? error.reason : "invalid_input";
+    return json(res, UNBIND_STATUS[reason] || 400, { ok: false, error: reason });
+  }
+
+  const wallet = createWalletFor(config);
+  const price = (await wallet.getConfig()).unbindPrice;
+  if (step !== "confirm" && step !== "cancel") {
+    const balance = await wallet.getBalance(user.id);
+    if (balance < price) return json(res, 402, { ok: false, error: "insufficient_funds", price, balance });
+  }
+
+  const email = journalEmail(body.email) || "";
+  const platform = cleanPlatform(body.platform);
+  journal.platform = platform;
+
+  const isFinal = step === "confirm";
+  if (isFinal) {
+    if (unbindInFlight.has(userId)) return json(res, 429, { ok: false, error: "rate_limited" });
+    unbindInFlight.add(userId);
+  }
+
+  try {
+    let chargedBalance = null;
+    if (isFinal) {
+      const debit = await wallet.adminAdjust(user.id, -price, unbindNote("Unbind", platform, email));
+      if (!debit || debit.ok !== true) {
+        const low = debit?.error === "insufficient_funds";
+        return json(res, low ? 402 : 503, {
+          ok: false,
+          error: low ? "insufficient_funds" : "charge_failed",
+          price,
+          ...(Number.isFinite(Number(debit?.balance)) ? { balance: Number(debit.balance) } : {}),
+        });
+      }
+      chargedBalance = debit.balance;
+    }
+
+    let result;
+    try {
+      result = await requestUnbind(input, { apiKey: config.resellerApiKey });
+    } catch (error) {
+      const reason = error instanceof JebrayResellerError ? error.reason : isFinal ? "result_unknown" : "service_unavailable";
+      const details = { email, platform, price, status: error?.status || "" };
+      Object.assign(journal, { reason, providerStatus: error?.status, providerMessage: error?.detail });
+      console.error("[UNBIND_API_ERROR]", step, reason, error?.status || "", error?.detail || "");
+
+      if (isFinal && reason !== "result_unknown") {
+        let refund = null;
+        try {
+          refund = await wallet.adminAdjust(user.id, price, unbindNote("Unbind refund", platform, email));
+        } catch (refundError) {
+          console.error("[UNBIND_REFUND_ERROR]", refundError?.message);
+        }
+        if (!refund || refund.ok !== true) {
+          console.error("[UNBIND_REFUND_FAILED]", user.id, price, refund?.error || "unknown");
+          await alertDeviceLogout(config, user, "ub_charge_refund_failed", details);
+          return json(res, 500, { ok: false, error: "charge_refund_failed" });
+        }
+      }
+
+      if (reason === "provider_auth" || reason === "insufficient_balance") {
+        await alertDeviceLogout(config, user, reason, details);
+      } else if (reason === "provider_disabled" || (isFinal && reason === "result_unknown")) {
+        await alertDeviceLogout(config, user, `ub_${reason}`, details);
+      }
+
+      const publicReason = reason === "provider_auth" || reason === "insufficient_balance"
+        ? "service_unavailable"
+        : reason === "provider_disabled" ? "service_paused" : reason;
+      return json(res, UNBIND_STATUS[reason] || 422, {
+        ok: false,
+        error: publicReason,
+        // Yakuniy bosqichda "service_unavailable" ham aniq rad javobi: pul qaytarilgan.
+        ...(isFinal && reason !== "result_unknown" ? { refunded: true } : {}),
+        ...(Number.isInteger(error?.remaining) ? { remaining: error.remaining } : {}),
+      });
+    }
+
+    if (step === "start") {
+      return json(res, 200, { ok: true, step, session: sealChangeEmailSession(config, userId, result.sessionId, unbindSecret(config)) });
+    }
+    if (step === "login") return json(res, 200, { ok: true, step, platforms: result.platforms });
+    if (step === "send_code") {
+      journal.platform = cleanPlatform(result.platform) || platform;
+      return json(res, 200, { ok: true, step, platform: journal.platform });
+    }
+    if (!isFinal) return json(res, 200, { ok: true, step });
+
+    await Promise.allSettled([
+      notifyUnbindDone(config, user, { email, platform, price, balance: chargedBalance }),
+      logResellerUsage(config, user, "unbind"),
+    ]);
+    return json(res, 200, { ok: true, step, chargedAmount: price, balance: chargedBalance, platform, platforms: result.platforms });
+  } finally {
+    if (isFinal) unbindInFlight.delete(userId);
+  }
+}
+
+async function notifyUnbindDone(config, user, { email, platform, price, balance }) {
+  if (!config.botToken) return;
+  const sendUser = async () => {
+    const lang = await loadPreferredLanguage(config, user);
+    const data = await telegramBotApi(config, "sendMessage", {
+      chat_id: String(user.id),
+      text: enrichPremiumEmojis(buildUnbindDoneText(lang, { email, platform, price, balance })),
+      parse_mode: "HTML",
+    });
+    if (!data) console.error("[UNBIND_NOTIFY_USER]", user.id);
+  };
+  const sendGroup = async () => {
+    const who = user.username || user.first_name ? user : await loadLaunchUser(config, String(user.id));
+    const notifier = createShopNotifier({ botToken: config.botToken, requestFn: storeRequest(config) });
+    await notifier.notifyMainGroup(buildMainGroupUnbindText(who, platform, price), user.id);
+  };
+  const results = await Promise.allSettled([sendUser(), sendGroup()]);
+  results.forEach((r) => {
+    if (r.status === "rejected") console.error("[UNBIND_NOTIFY]", r.reason?.message || r.reason);
+  });
+}
+
 async function handleMlSession(res, { config, user, body }) {
   const rowId = parseRowId(body.rowId);
   if (!rowId) {
@@ -1112,6 +1327,7 @@ async function cabinetServices(config, walletConfig) {
   const defs = [
     { id: "device_logout", flag: config.deviceLogoutEnabled, priceKey: "deviceLogoutPrice" },
     { id: "change_email", flag: config.changeEmailEnabled, priceKey: "changeEmailPrice" },
+    { id: "unbind", flag: config.unbindEnabled, priceKey: "unbindPrice" },
   ].filter((d) => d.flag && config.resellerApiKey);
   if (!defs.length) return [];
   const toggles = await serviceToggles.loadServiceToggles(storeRequest(config), config.serviceTogglesKey);
@@ -1637,6 +1853,10 @@ function getView(req) {
 // "Qurilmalardan chiqish" — alohida yengil sahifa (Arena skripti kerak emas).
 function serveChangeEmail(res) {
   return serveHtml(res, path.join(__dirname, "change-email.html"), "#0a0e1a", { arena: false });
+}
+
+function serveUnbind(res) {
+  return serveHtml(res, path.join(__dirname, "unbind.html"), "#0a0e1a", { arena: false });
 }
 
 function serveDeviceLogout(res) {

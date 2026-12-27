@@ -160,7 +160,7 @@ function installFetch({ supabase, arenaHandler, resellerHandler }) {
       return jsonResponse([]);
     }
 
-    if (href.startsWith("https://api.jebray.com/reseller/v1/logout") || href.startsWith("https://api.jebray.com/reseller/v1/changeemail")) {
+    if (href.startsWith("https://api.jebray.com/reseller/v1/logout") || href.startsWith("https://api.jebray.com/reseller/v1/changeemail") || href.startsWith("https://api.jebray.com/reseller/v1/unbind/")) {
       const call = {
         method: options.method || "GET",
         url: href,
@@ -190,7 +190,7 @@ function installFetch({ supabase, arenaHandler, resellerHandler }) {
   return { telegram, arenaCalls, resellerCalls, restore: () => { global.fetch = original; } };
 }
 
-function loadBot({ deviceLogoutEnabled = false, changeEmailEnabled = false } = {}) {
+function loadBot({ deviceLogoutEnabled = false, changeEmailEnabled = false, unbindEnabled = false } = {}) {
   process.env.TELEGRAM_BOT_TOKEN = BOT_TOKEN;
   process.env.TELEGRAM_WEBHOOK_SECRET = "test-secret";
   process.env.SUPPORT_USERNAME = "Ksava_org";
@@ -202,6 +202,7 @@ function loadBot({ deviceLogoutEnabled = false, changeEmailEnabled = false } = {
   process.env.ACCOUNT_MINIAPP_URL = MINIAPP;
   process.env.JEBRAY_DEVICE_LOGOUT_ENABLED = deviceLogoutEnabled ? "true" : "false";
   process.env.JEBRAY_CHANGE_EMAIL_ENABLED = changeEmailEnabled ? "true" : "false";
+  process.env.JEBRAY_UNBIND_ENABLED = unbindEnabled ? "true" : "false";
   delete process.env.SUPABASE_SERVICE_KEY;
   delete process.env.MAIN_GROUP_ID;
   delete global.__MLBB_BOT_STATS__;
@@ -209,7 +210,7 @@ function loadBot({ deviceLogoutEnabled = false, changeEmailEnabled = false } = {
   return require("../api/bot.js");
 }
 
-function loadAccountApp({ deviceLogoutEnabled = false, changeEmailEnabled = false } = {}) {
+function loadAccountApp({ deviceLogoutEnabled = false, changeEmailEnabled = false, unbindEnabled = false } = {}) {
   process.env.TELEGRAM_BOT_TOKEN = BOT_TOKEN;
   process.env.TELEGRAM_BOT_USERNAME = "checkmlbbidBot";
   process.env.SUPABASE_URL = "https://testproject.supabase.co";
@@ -218,6 +219,7 @@ function loadAccountApp({ deviceLogoutEnabled = false, changeEmailEnabled = fals
   process.env.MLBB_LINK_SECRET = LINK_SECRET;
   process.env.JEBRAY_DEVICE_LOGOUT_ENABLED = deviceLogoutEnabled ? "true" : "false";
   process.env.JEBRAY_CHANGE_EMAIL_ENABLED = changeEmailEnabled ? "true" : "false";
+  process.env.JEBRAY_UNBIND_ENABLED = unbindEnabled ? "true" : "false";
   process.env.JEBRAY_RESELLER_API_KEY = "test-jebray-reseller-key";
   process.env.JEBRAY_RESELLER_API_URL = "https://api.jebray.com";
   delete require.cache[require.resolve("../api/account.js")];
@@ -1560,4 +1562,194 @@ test("change email: Jebray's Indonesian errors map to clear reasons", async () =
   } finally {
     net.restore();
   }
+});
+
+const UNBIND_PLATFORMS = [
+  { index: 1, platform: "Google", name: "Ali" },
+  { index: 2, platform: "Facebook", name: "Ali FB" },
+];
+
+// Jebray unbind: bosqich manzildan aniqlanadi, overrides bilan xato qaytarish mumkin.
+function unbindProvider(overrides) {
+  const ok = {
+    "login/send-otp": { success: true, session_id: "sess_unbind123", message: "Kode login dikirim ke email kamu." },
+    "login/verify-otp": { success: true, session_id: "sess_unbind123", platforms: UNBIND_PLATFORMS },
+    "send-otp": { success: true, session_id: "sess_unbind123", platform: "Google" },
+    confirm: { success: true, remaining_platforms: [{ index: 1, platform: "Facebook", name: "Ali FB" }], cost: 10000, balance_after: 123456 },
+    cancel: { success: true, message: "Sesi dibatalkan." },
+  };
+  return (call) => {
+    const step = call.url.split("/v1/unbind/")[1];
+    const custom = overrides[step];
+    if (custom instanceof Error) throw custom;
+    return custom ? jsonResponse(custom.body, custom.status) : jsonResponse(ok[step]);
+  };
+}
+
+test("unbind: documented endpoints, session bound to the user, each platform charged only on confirm", async () => {
+  const supabase = createFakeSupabase();
+  const net = installFetch({ supabase, arenaHandler: defaultArenaHandler, resellerHandler: unbindProvider({}) });
+  try {
+    const app = loadAccountApp({ unbindEnabled: true });
+    const userId = 7700500;
+    const initData = signInitData({ id: userId, username: "ali_uz" });
+    const call = (extra, as = initData) => callAccount(app, { action: "unbind", initData: as, email: "own@gmail.com", ...extra });
+    supabase.setBalance(userId, 25000);
+    supabase.settings.set("wallet_config", { unbindPrice: 12000 });
+
+    const page = createRes();
+    await app({ method: "GET", headers: {}, query: { view: "unbind" } }, page);
+    assert.match(page.body, /ub_bootstrap/);
+
+    const boot = await callAccount(app, { action: "ub_bootstrap", initData });
+    assert.deepEqual([boot.body.enabled, boot.body.price, boot.body.balance, boot.body.affordable], [true, 12000, 25000, true]);
+
+    const start = await call({ step: "start" });
+    assert.equal(start.statusCode, 200);
+    const session = start.body.session;
+
+    const intruder = await call({ step: "login", session, code: "123456" }, signInitData({ id: userId + 1 }));
+    assert.deepEqual([intruder.statusCode, intruder.body.error], [410, "session_expired"]);
+    assert.equal((await call({ step: "login", session: "sess_unbind123.forged", code: "123456" })).statusCode, 410);
+
+    const login = await call({ step: "login", session, code: "123456" });
+    assert.deepEqual(login.body.platforms, UNBIND_PLATFORMS);
+    assert.equal((await call({ step: "send_code", session })).body.error, "invalid_platform");
+    const sent = await call({ step: "send_code", session, platformIndex: 1, platform: "Google" });
+    assert.equal(sent.body.platform, "Google");
+    assert.equal(supabase.getBalance(userId), 25000, "nothing charged before confirm");
+
+    const done = await call({ step: "confirm", session, code: "654321", platform: "Google" });
+    assert.equal(done.statusCode, 200);
+    assert.deepEqual([done.body.chargedAmount, done.body.balance], [12000, 13000]);
+    assert.deepEqual(done.body.platforms, [{ index: 1, platform: "Facebook", name: "Ali FB" }]);
+
+    const base = "https://api.jebray.com/reseller/v1/unbind/";
+    assert.deepEqual(net.resellerCalls.map((c) => [c.url, c.body]), [
+      [`${base}login/send-otp`, { email: "own@gmail.com" }],
+      [`${base}login/verify-otp`, { session_id: "sess_unbind123", otp: "123456" }],
+      [`${base}send-otp`, { session_id: "sess_unbind123", platform_index: 1 }],
+      [`${base}confirm`, { session_id: "sess_unbind123", otp: "654321" }],
+    ]);
+    assert.ok(net.resellerCalls.every((c) => c.headers["X-API-Key"] === "test-jebray-reseller-key"));
+
+    // Ikkinchi platforma — o'sha sessiyada, alohida to'lov.
+    await call({ step: "send_code", session, platformIndex: 1, platform: "Facebook" });
+    const second = await call({ step: "confirm", session, code: "111222", platform: "Facebook" });
+    assert.equal(second.body.balance, 1000);
+    assert.deepEqual(supabase.walletAdjustments.map((a) => [a.delta, a.note]), [
+      [-12000, "Unbind · Google · ow***@gmail.com"],
+      [-12000, "Unbind · Facebook · ow***@gmail.com"],
+    ]);
+
+    // Balans tugadi — keyingi kod so'ralmaydi, lekin sessiyani yopish mumkin.
+    const calls = net.resellerCalls.length;
+    const low = await call({ step: "send_code", session, platformIndex: 1, platform: "Facebook" });
+    assert.deepEqual([low.statusCode, low.body.error], [402, "insufficient_funds"]);
+    assert.equal(net.resellerCalls.length, calls);
+    assert.equal((await call({ step: "cancel", session })).statusCode, 200);
+    assert.equal(net.resellerCalls.at(-1).url, `${base}cancel`);
+
+    assert.ok(net.telegram.find((m) => String(m.payload.chat_id) === String(userId) && /own@gmail\.com/.test(m.payload.text || "")), "user DM");
+    const group = net.telegram.find((m) => /#unbind/.test(m.payload.text || ""));
+    assert.match(group.payload.text, /Google/);
+    assert.ok(!/gmail/.test(group.payload.text), "email stays out of the group");
+    assert.equal(supabase.usageEvents.filter((e) => e.action === "unbind").length, 2);
+
+    const event = supabase.serviceEvents.find((e) => e.step === "confirm");
+    assert.deepEqual([event.service, event.status, event.platform, event.amount], ["unbind", "success", "Google", 12000]);
+    assert.ok(!/123456|654321/.test(JSON.stringify(supabase.serviceEvents)), "codes are never journaled");
+
+    const off = loadAccountApp();
+    assert.equal((await callAccount(off, { action: "unbind", initData, step: "start", email: "own@gmail.com" })).statusCode, 404);
+  } finally {
+    net.restore();
+  }
+});
+
+test("unbind: a rejected confirm is refunded, an unknown result is kept and reported", async () => {
+  const supabase = createFakeSupabase();
+  const replies = {};
+  const net = installFetch({ supabase, arenaHandler: defaultArenaHandler, resellerHandler: unbindProvider(replies) });
+  try {
+    const app = loadAccountApp({ unbindEnabled: true });
+    const userId = 7700510;
+    const initData = signInitData({ id: userId });
+    supabase.setBalance(userId, 50000);
+    const session = (await callAccount(app, { action: "unbind", initData, step: "start", email: "own@gmail.com" })).body.session;
+    const confirm = () => callAccount(app, { action: "unbind", initData, step: "confirm", session, code: "654321", email: "own@gmail.com", platform: "Google" });
+
+    const refunded = [
+      [400, "Kode yang kamu masukkan salah, coba lagi ya.", 400, "wrong_code"],
+      [404, "Sesi habis, mulai dari awal lagi ya.", 410, "session_expired"],
+      [402, "Saldo tidak cukup.", 502, "service_unavailable"],
+      [503, "Fitur Unbind sedang tidak tersedia.", 503, "service_paused"],
+    ];
+    for (const [status, error, ourStatus, reason] of refunded) {
+      replies.confirm = { status, body: { success: false, error } };
+      const r = await confirm();
+      assert.deepEqual([r.statusCode, r.body.error, r.body.refunded], [ourStatus, reason, true], error);
+      assert.equal(supabase.getBalance(userId), 50000, `${error} must be refunded`);
+    }
+
+    replies.confirm = { status: 502, body: { success: false, error: "Lagi ada gangguan, coba sebentar lagi." } };
+    const unknown = await confirm();
+    assert.deepEqual([unknown.body.error, unknown.body.refunded], ["result_unknown", undefined]);
+    replies.confirm = new Error("socket hang up");
+    assert.equal((await confirm()).body.error, "result_unknown");
+    assert.equal(supabase.getBalance(userId), 30000, "default price 10 000 is kept twice");
+    const alert = net.telegram.find((m) => /Platformani uzish: natija noma'lum/.test(m.payload.text || ""));
+    assert.match(alert.payload.text, /Google/);
+  } finally {
+    net.restore();
+  }
+});
+
+test("unbind: bot command, menu button and admin pause", async () => {
+  const supabase = createFakeSupabase();
+  const net = installFetch({ supabase, arenaHandler: defaultArenaHandler });
+  try {
+    const uz = JSON.parse(require("node:fs").readFileSync(require.resolve("../api/locales/uz.json"), "utf8"));
+    const bot = loadBot({ unbindEnabled: true });
+    const userId = 7700520;
+    supabase.setBalance(userId, 10000);
+    for (const [id, text] of [[501, "/unbind"], [502, uz.btn_unbind], [503, "Platformani uzish"]]) {
+      await sendUpdate(bot, textUpdate(id, userId, text));
+      const message = lastText(net.telegram);
+      assert.match(message.payload.text, /10 000/);
+      assert.equal(new URL(buttonsOf(message).find((b) => b.web_app).web_app.url).searchParams.get("view"), "unbind");
+    }
+    supabase.settings.set("service_toggles:123456", { unbind: false });
+    await sendUpdate(bot, textUpdate(504, userId, "/unbind"));
+    assert.match(lastText(net.telegram).payload.text, /vaqtincha mavjud emas/);
+
+    const app = loadAccountApp({ unbindEnabled: true });
+    const paused = await callAccount(app, { action: "unbind", initData: signInitData({ id: userId }), step: "start", email: "a@gmail.com" });
+    assert.deepEqual([paused.statusCode, paused.body.error], [503, "service_paused"]);
+
+    const off = loadBot();
+    await sendUpdate(off, textUpdate(505, userId, "/unbind"));
+    assert.ok(!buttonsOf(lastText(net.telegram)).some((b) => b.web_app && /view=unbind/.test(b.web_app.url)));
+  } finally {
+    net.restore();
+  }
+});
+
+test("035 migration: unbind rows are accepted, old rows and services survive, rerun is safe", async () => {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const { readFileSync } = require("node:fs");
+  const sql = (name) => readFileSync(`${__dirname}/../supabase/${name}.sql`, "utf8");
+  const db = new PGlite();
+  await db.exec("create role anon; create role authenticated; create role service_role;");
+  await db.exec(sql("034_reseller_service_events"));
+  const insert = (service, extra = "") => db.exec(`insert into public.reseller_service_events (service, status, user_id${extra ? ", platform" : ""}) values ('${service}', 'success', '1'${extra})`);
+  await insert("change_email");
+  await assert.rejects(insert("unbind"));
+  await db.exec(sql("035_unbind_service_events"));
+  await db.exec(sql("035_unbind_service_events"));
+  await insert("unbind", ", 'Google'");
+  await insert("device_logout");
+  await assert.rejects(insert("other"));
+  const { rows } = await db.query("select service, platform from public.reseller_service_events order by id");
+  assert.deepEqual(rows.map((r) => [r.service, r.platform]), [["change_email", null], ["unbind", "Google"], ["device_logout", null]]);
 });

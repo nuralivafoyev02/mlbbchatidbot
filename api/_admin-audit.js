@@ -88,6 +88,7 @@ const REDEEM_KIND_LABELS = {
 const SERVICE_LABELS = {
   device_logout: "🔐 Qurilmalardan chiqish",
   change_email: "📧 Email almashtirish",
+  unbind: "🔗 Platformani uzish",
 };
 
 function limitLine(kind, delta, remaining) {
