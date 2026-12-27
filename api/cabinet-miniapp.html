@@ -7,8 +7,6 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <!-- Fullscreen + safe area + MLBBBOT yorlig'i: api/_tg-shell.js server tomonda qo'yadi -->
   <!-- tg-shell -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <style>
     /* Admin panel bilan bir xil palitra (api/index.html) */
@@ -627,24 +625,6 @@
        Ko'rinish Hamyon Mini App uslubida: neytral to'q fon, chegarasiz kartalar,
        ko'k aksent, kichik bo'lim yorliqlari, "pill" tab bar. Fon rasmi olib
        tashlandi (kontentni to'sardi). Faqat ko'rinish — tuzilma va JS o'sha. */
-    :root {
-      --bg: #0e1014;
-      --surface: #181b21;
-      --surface2: rgba(238, 240, 243, 0.06);
-      --border: rgba(238, 240, 243, 0.07);
-      --text: #eef0f3;
-      --text2: #8b93a1;
-      --hint: #6c7482;
-      --accent: #4c8dff;
-      --accent2: #7b5cff;
-      --accent-soft: rgba(76, 141, 255, 0.14);
-      --green: #22a05a;
-      --red: #ff6369;
-      --gold: #e0951b;
-      --sheet: #181b21;
-      --radius: 16px;
-      --r-sm: 11px;
-    }
     html, body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif; font-size: 14px; letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
     .bg-wrap { background: var(--bg); }
     .bg-blob { display: none; }
@@ -802,7 +782,7 @@
         uz: {
           set_title: "Sozlamalar", set_open: "Sozlamalarni ochish", set_referral: "Referal tizimi", set_referral_sub: "Do'stlarni taklif qiling — bonus oling",
           set_system: "Tizim sozlamalari", set_lang: "Til", set_lang_sub: "Bot va kabinet tili", set_haptics: "Vibratsiya", set_haptics_sub: "Bosilganda yengil titrash",
-          set_motion: "Animatsiyalar", set_motion_sub: "O'tish va oyna animatsiyalari", set_snow: "Qorli rejim", set_snow_sub: "Qor yog'ishi va kartalardagi qor uyumlari", set_groups: "Foydali havolalar", set_help: "Yordam", set_help_sub: "Savol yoki muammo bo'lsa yozing",
+          set_theme: "Ko'rinish", set_motion: "Animatsiyalar", set_motion_sub: "O'tish va oyna animatsiyalari", set_snow: "Qorli rejim", set_snow_sub: "Qor yog'ishi va kartalardagi qor uyumlari", set_groups: "Foydali havolalar", set_help: "Yordam", set_help_sub: "Savol yoki muammo bo'lsa yozing",
           set_lang_saved: "Til saqlandi", set_lang_title: "Tilni tanlang", soon_badge: "Soon",
           ld_title: "Shaxsiy kabinet ochilmoqda", ld_texts: ["Telegram orqali tasdiqlanmoqda…", "Balans va limitlar yuklanmoqda…", "Akkauntlaringiz tekshirilmoqda…", "Do'kon mahsulotlari tayyorlanmoqda…", "Xaridlar tarixi yig'ilmoqda…", "Deyarli tayyor…"],
           title: "Shaxsiy kabinet", tab_home: "Asosiy", tab_accounts: "Akkauntlar", tab_settings: "Sozlamalar", tab_shop: "Do'kon",
@@ -892,7 +872,7 @@
         ru: {
           set_title: "Настройки", set_open: "Открыть настройки", set_referral: "Реферальная система", set_referral_sub: "Приглашайте друзей — получайте бонусы",
           set_system: "Настройки системы", set_lang: "Язык", set_lang_sub: "Язык бота и кабинета", set_haptics: "Вибрация", set_haptics_sub: "Лёгкий отклик при нажатии",
-          set_motion: "Анимации", set_motion_sub: "Анимации переходов и окон", set_snow: "Снежный режим", set_snow_sub: "Падающий снег и сугробы на карточках", set_groups: "Полезные ссылки", set_help: "Помощь", set_help_sub: "Напишите, если есть вопрос или проблема",
+          set_theme: "Оформление", set_motion: "Анимации", set_motion_sub: "Анимации переходов и окон", set_snow: "Снежный режим", set_snow_sub: "Падающий снег и сугробы на карточках", set_groups: "Полезные ссылки", set_help: "Помощь", set_help_sub: "Напишите, если есть вопрос или проблема",
           set_lang_saved: "Язык сохранён", set_lang_title: "Выберите язык", soon_badge: "Soon",
           ld_title: "Открываем личный кабинет", ld_texts: ["Проверяем вход через Telegram…", "Загружаем баланс и лимиты…", "Проверяем ваши аккаунты…", "Готовим товары магазина…", "Собираем историю покупок…", "Почти готово…"],
           title: "Личный кабинет", tab_home: "Главная", tab_accounts: "Аккаунты", tab_settings: "Настройки", tab_shop: "Магазин",
@@ -982,7 +962,7 @@
         en: {
           set_title: "Settings", set_open: "Open settings", set_referral: "Referral program", set_referral_sub: "Invite friends — earn bonuses",
           set_system: "System settings", set_lang: "Language", set_lang_sub: "Bot and cabinet language", set_haptics: "Vibration", set_haptics_sub: "Light feedback on tap",
-          set_motion: "Animations", set_motion_sub: "Transition and window animations", set_snow: "Snow mode", set_snow_sub: "Falling snow and snowdrifts on cards", set_groups: "Useful Links", set_help: "Help", set_help_sub: "Write to us if you have a question",
+          set_theme: "Appearance", set_motion: "Animations", set_motion_sub: "Transition and window animations", set_snow: "Snow mode", set_snow_sub: "Falling snow and snowdrifts on cards", set_groups: "Useful Links", set_help: "Help", set_help_sub: "Write to us if you have a question",
           set_lang_saved: "Language saved", set_lang_title: "Choose a language", soon_badge: "Soon",
           ld_title: "Opening your cabinet", ld_texts: ["Verifying via Telegram…", "Loading balance and limits…", "Checking your accounts…", "Preparing shop items…", "Collecting purchase history…", "Almost ready…"],
           title: "Personal cabinet", tab_home: "Home", tab_accounts: "Accounts", tab_settings: "Settings", tab_shop: "Shop",
@@ -1837,8 +1817,8 @@
       function orderItemHtml(o) {
         var k = ORDER_KINDS[o.kind] || ORDER_KINDS.limit;
         var sub = esc(L("ord_" + o.kind)) + " · " + esc(fmtDate(o.created_at));
-        if (o.status === "refunded") sub += '<br><span style="color:#a5b4fc">' + esc(L("refund_note")) + (o.note ? ": " + esc(o.note) : "") + "</span>";
-        if (o.kind === "firstmail" && o.delivery && o.delivery.email) sub += ' · <span style="color:#6ee7b7">' + icon("key") + "</span>";
+        if (o.status === "refunded") sub += '<br><span style="color:var(--accent)">' + esc(L("refund_note")) + (o.note ? ": " + esc(o.note) : "") + "</span>";
+        if (o.kind === "firstmail" && o.delivery && o.delivery.email) sub += ' · <span style="color:var(--green)">' + icon("key") + "</span>";
         return '<button class="item tappable" data-order="' + esc(o.id) + '"><div class="item-ico ' + k.tone + '">' + icon(k.icon) + "</div>" +
           '<div class="grow"><div class="item-title ellipsis">' + esc(orderTitle(o)) + "</div>" +
           '<div class="item-sub">' + sub + "</div></div>" +
@@ -2621,9 +2601,9 @@
         if (topup && topup.provider) sub += " · " + methodHtml(topup.provider);
         sub += " · " + esc(fmtDate(t.created_at));
         if (dev) {
-          if (dev.email) sub += '<br><span style="color:#a5b4fc">' + icon("envelope") + " " + esc(dev.email) + "</span>";
+          if (dev.email) sub += '<br><span style="color:var(--accent)">' + icon("envelope") + " " + esc(dev.email) + "</span>";
         } else if ((t.kind === "refund" && t.note && t.note !== "refund") || (t.kind === "admin" && t.note)) {
-          sub += '<br><span style="color:#a5b4fc">' + esc(t.note) + "</span>";
+          sub += '<br><span style="color:var(--accent)">' + esc(t.note) + "</span>";
         }
         var tag = tappable ? 'button class="item tappable" data-tx="' + esc(t.id) + '"' : 'div class="item"';
         return "<" + tag + '><div class="item-ico ' + k.tone + '">' + icon(k.icon) + "</div>" +
@@ -2913,7 +2893,8 @@
           setRow("phone-vibrate", L("set_haptics"), L("set_haptics_sub"), toggleHtml("setHaptics", prefs.haptics), "label", ' for="setHaptics"') +
           setRow("magic", L("set_motion"), L("set_motion_sub"), toggleHtml("setMotion", prefs.motion), "label", ' for="setMotion"') +
           (window.mlbbSnow ? setRow("snow", L("set_snow"), L("set_snow_sub"), toggleHtml("setSnow", window.mlbbSnow.isOn()), "label", ' for="setSnow"') : "") +
-          "</div>";
+          "</div>" +
+          (window.mlbbTheme ? '<div class="section-title">' + esc(L("set_theme")) + "</div>" + window.mlbbTheme.segHtml(state.lang) : "");
 
         if (groups.length) {
           html += '<div class="section-title">' + esc(L("set_groups")) + "</div>" +
@@ -2943,6 +2924,7 @@
           applyMotionPref();
           haptic("select");
         });
+        if (window.mlbbTheme) window.mlbbTheme.bind(app, function () { haptic("select"); });
         var snowToggle = document.getElementById("setSnow");
         if (snowToggle) snowToggle.addEventListener("change", function () {
           window.mlbbSnow.set(this.checked);

@@ -26,6 +26,8 @@
 const { buildSnowCss, buildSnowScript } = require("./_snow.js");
 const { buildBootLogCss, buildBootLogScript } = require("./_boot-log.js");
 
+const { PAGES, THEME_BG, buildUiCss, buildUiScript } = require("./_ui.js");
+
 const SHELL_MARKER = "<!-- tg-shell -->";
 // Fullscreen javobi kelmasa (eski mijoz, xato) — shuncha kutib, ochamiz.
 const FULLSCREEN_WAIT_MS = 900;
@@ -201,18 +203,24 @@ const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 
 // HTML ichidagi `<!-- tg-shell -->` belgisini style + script bilan almashtiradi.
 // color — Telegram header/fon rangi (sahifa foni bilan bir xil bo'lishi kerak).
-function injectTelegramShell(html, { color = "#0a0e1a" } = {}) {
-  const safeColor = HEX_COLOR_RE.test(color) ? color : "#0a0e1a";
+// page  — cabinet | account | service | admin: umumiy dizayn va mavzu (api/_ui.js).
+function injectTelegramShell(html, { color = THEME_BG.dark, page = "service" } = {}) {
+  const safeColor = HEX_COLOR_RE.test(color) ? color : THEME_BG.dark;
+  const safePage = PAGES.includes(page) ? page : "service";
   const source = String(html || "");
 
   if (!source.includes(SHELL_MARKER)) {
     return source;
   }
 
+  // Almashtirish funksiya bilan: matndagi "$" maxsus belgi deb o'qilmasin.
   return source.replace(
     SHELL_MARKER,
-    `<style id="tg-shell-style">${buildShellCss()}${buildSnowCss()}\n  </style>\n  <script id="tg-shell-script">${buildShellScript(safeColor)}\n  </script>\n  <script id="tg-snow-script">${buildSnowScript()}\n  </script>\n  <style id="tg-boot-style">${buildBootLogCss()}\n  </style>\n  <script id="tg-boot-script">${buildBootLogScript()}\n  </script>`
-  );
+    () => `<style id="tg-shell-style">${buildShellCss()}${buildSnowCss()}\n  </style>\n  <script id="tg-shell-script">${buildShellScript(safeColor)}\n  </script>\n  <script id="tg-ui-script">${buildUiScript(safePage)}\n  </script>\n  <script id="tg-snow-script">${buildSnowScript()}\n  </script>\n  <style id="tg-boot-style">${buildBootLogCss()}\n  </style>\n  <script id="tg-boot-script">${buildBootLogScript()}\n  </script>`
+  )
+    // Dizayn sahifaning o'z <style>'idan keyin turishi shart.
+    .replace("</head>", () => `<style id="tg-ui-style">${buildUiCss()}\n  </style>\n</head>`)
+    .replace(/<html\b/, () => `<html data-page="${safePage}" data-theme="dark"`);
 }
 
 module.exports = {

@@ -1815,11 +1815,11 @@ async function requestFirstmailManually(res, config, user, item) {
 // ---------------------------------------------------------------------------
 // Yo'llar literal yoziladi — Vercel (nft) HTML fayllarni bundle'ga shundan topadi.
 function serveApp(res) {
-  return serveHtml(res, path.join(__dirname, "account-miniapp.html"), "#0b1020");
+  return serveHtml(res, path.join(__dirname, "account-miniapp.html"), "account");
 }
 
 function serveCabinet(res) {
-  return serveHtml(res, path.join(__dirname, "cabinet-miniapp.html"), "#0a0e1a");
+  return serveHtml(res, path.join(__dirname, "cabinet-miniapp.html"), "cabinet");
 }
 
 // Kabinet orqa foni — admin paneldagi rasm (api/miniapp.js → ?asset=bg bilan bir xil).
@@ -1852,21 +1852,21 @@ function getView(req) {
 
 // "Qurilmalardan chiqish" — alohida yengil sahifa (Arena skripti kerak emas).
 function serveChangeEmail(res) {
-  return serveHtml(res, path.join(__dirname, "change-email.html"), "#0a0e1a", { arena: false });
+  return serveHtml(res, path.join(__dirname, "change-email.html"), "service", { arena: false });
 }
 
 function serveUnbind(res) {
-  return serveHtml(res, path.join(__dirname, "unbind.html"), "#0a0e1a", { arena: false });
+  return serveHtml(res, path.join(__dirname, "unbind.html"), "service", { arena: false });
 }
 
 function serveDeviceLogout(res) {
-  return serveHtml(res, path.join(__dirname, "device-logout.html"), "#0a0e1a", { arena: false });
+  return serveHtml(res, path.join(__dirname, "device-logout.html"), "service", { arena: false });
 }
 
-function serveHtml(res, filePath, color, { arena = true } = {}) {
+function serveHtml(res, filePath, page, { arena = true } = {}) {
   const fileName = path.basename(filePath);
   try {
-    const shell = injectTelegramShell(fs.readFileSync(filePath, "utf8"), { color });
+    const shell = injectTelegramShell(fs.readFileSync(filePath, "utf8"), { page });
     const html = arena ? injectArenaWeb(shell) : shell;
     return res
       .status(200)

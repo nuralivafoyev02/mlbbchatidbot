@@ -22,7 +22,7 @@ test("tg-shell: replaces the marker with style + script", () => {
 
 test("tg-shell: ignores invalid colors and pages without the marker", () => {
   const html = injectTelegramShell(`<head>${SHELL_MARKER}</head>`, { color: "red;</script>" });
-  assert.match(html, /setHeaderColor\("#0a0e1a"\)/);
+  assert.match(html, /setHeaderColor\("#0e1014"\)/);
   assert.equal(injectTelegramShell("<head></head>"), "<head></head>");
 });
 
@@ -65,4 +65,53 @@ test("tg-shell: log-style boot loader is injected and every mini app uses it ins
     assert.match(page, /id="bootLog"/, `${file} must use the boot log`);
     assert.doesNotMatch(page, /ld-orb|boot-spinner/, `${file} must not keep the old spinner`);
   }
+});
+
+test("tg-shell: shared design is applied after the page's own styles on every mini app", () => {
+  const { PAGES, buildUiCss, buildUiScript } = require("../api/_ui.js");
+  const pages = {
+    "cabinet-miniapp.html": "cabinet",
+    "account-miniapp.html": "account",
+    "device-logout.html": "service",
+    "change-email.html": "service",
+    "unbind.html": "service",
+    "index.html": "admin",
+  };
+  for (const [file, page] of Object.entries(pages)) {
+    assert.ok(PAGES.includes(page));
+    const source = fs.readFileSync(path.join(__dirname, "..", "api", file), "utf8");
+    const html = injectTelegramShell(source, { page });
+    const head = html.slice(0, html.indexOf("</head>"));
+    assert.match(html, new RegExp(`<html[^>]*data-page="${page}"`), `${file}: data-page yo'q`);
+    // Eng oxirgi <style> bo'lishi shart — aks holda sahifa uslubi ustun chiqadi.
+    assert.equal(head.lastIndexOf("<style"), head.indexOf('<style id="tg-ui-style">'), `${file}: tartib buzilgan`);
+    // Mavzu skripti shell'dan keyin, qordan oldin: sarlavha rangi va qor rangi unga bog'liq.
+    const order = ["tg-shell-script", "tg-ui-script", "tg-snow-script"].map((id) => html.indexOf(`id="${id}"`));
+    assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], `${file}: skriptlar tartibi`);
+    for (const [, body] of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) {
+      assert.doesNotThrow(() => new Function(body), `${file}: skript sintaksisi`);
+    }
+    assert.doesNotMatch(source, /fonts\.googleapis/, `${file}: tashqi shrift`);
+    // Qor qatlami birinchi bola bo'lib qo'shiladi — nth-child tartibga bog'lanmasin.
+    assert.doesNotMatch(source, /\.hero > div:nth-child/, `${file}: hero nth-child`);
+  }
+  const css = buildUiCss();
+  assert.equal(css.split("{").length, css.split("}").length);
+  assert.doesNotMatch(css, /color-mix\(/);
+  assert.match(css, /:root\[data-theme="light"\]/);
+  // Admin panel faqat to'q; qolganlari tizim mavzusiga ergashadi.
+  assert.match(buildUiScript("admin"), /var LOCKED = true/);
+  assert.match(buildUiScript("cabinet"), /var LOCKED = false/);
+});
+
+test("tg-shell: theme picker is in the cabinet and account settings, and snow follows the theme", () => {
+  for (const file of ["cabinet-miniapp.html", "account-miniapp.html"]) {
+    const source = fs.readFileSync(path.join(__dirname, "..", "api", file), "utf8");
+    assert.match(source, /mlbbTheme\.segHtml\(/, file);
+    assert.match(source, /mlbbTheme\.bind\(/, file);
+  }
+  const { buildUiScript } = require("../api/_ui.js");
+  assert.match(buildUiScript("cabinet"), /"mlbb:theme"/);
+  const html = injectTelegramShell(`<html><head>${SHELL_MARKER}</head></html>`);
+  assert.match(html.match(/<script id="tg-snow-script">([\s\S]*?)<\/script>/)[1], /mlbb:theme/);
 });

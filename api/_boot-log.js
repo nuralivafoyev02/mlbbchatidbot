@@ -45,33 +45,33 @@ function buildBootLogCss() {
   return `
     .bootlog {
       position: fixed; inset: 0; z-index: 1500; display: flex; align-items: center; justify-content: center;
-      padding: 24px; background: #0e1014; transition: opacity .28s ease, visibility .28s;
+      padding: 24px; background: var(--bg, #0e1014); transition: opacity .28s ease, visibility .28s;
     }
     .bootlog.bl-hide { opacity: 0; visibility: hidden; pointer-events: none; }
     .bl-box { width: 100%; max-width: 330px; }
     .bl-head {
       display: flex; align-items: center; gap: 8px; margin-bottom: 14px;
       font: 600 12px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
-      color: #8b93a1; letter-spacing: .04em; text-transform: uppercase;
+      color: var(--text2, #8b93a1); letter-spacing: .04em; text-transform: uppercase;
     }
-    .bl-head b { color: #eef0f3; font-weight: 700; }
-    .bl-dot { width: 7px; height: 7px; border-radius: 50%; background: #4c8dff; }
+    .bl-head b { color: var(--text, #eef0f3); font-weight: 700; }
+    .bl-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent, #4c8dff); }
     .bl-lines {
-      list-style: none; margin: 0; padding: 12px 14px; border-radius: 14px; background: #181b21;
-      font: 12.5px/1.75 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #c9ced8; min-height: 60px;
+      list-style: none; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--surface-solid, #181b21); box-shadow: var(--shadow-card, none);
+      font: 12.5px/1.75 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--text, #c9ced8); min-height: 60px;
     }
     /* Barcha qatorlar oldindan joy egallaydi (ko'rinmas) — yangi qator chiqqanda
        hech narsa surilmaydi, har biri o'z joyida paydo bo'ladi. */
     .bl-lines li { display: flex; align-items: baseline; gap: 9px; white-space: nowrap; opacity: 0; transform: translateY(4px); transition: opacity .26s ease-out, transform .26s ease-out; }
     .bl-lines li.show { opacity: 1; transform: none; }
-    .bl-mark { width: 12px; flex: none; text-align: center; color: #4c8dff; font-weight: 700; }
+    .bl-mark { width: 12px; flex: none; text-align: center; color: var(--accent, #4c8dff); font-weight: 700; }
     .bl-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .bl-ms { flex: none; color: #6c7482; font-size: 11px; }
-    .bl-lines li.ok .bl-mark { color: #22a05a; }
-    .bl-lines li.ok .bl-text { color: #8b93a1; }
-    .bl-lines li.err .bl-mark, .bl-lines li.err .bl-text { color: #ff6369; }
-    .bl-lines li.final .bl-text { color: #eef0f3; font-weight: 600; }
-    .bl-cur { display: inline-block; width: 7px; height: 13px; margin-left: 3px; vertical-align: -2px; background: #4c8dff; animation: blBlink 1s steps(1) infinite; }
+    .bl-ms { flex: none; color: var(--hint, #6c7482); font-size: 11px; }
+    .bl-lines li.ok .bl-mark { color: var(--green, #22a05a); }
+    .bl-lines li.ok .bl-text { color: var(--text2, #8b93a1); }
+    .bl-lines li.err .bl-mark, .bl-lines li.err .bl-text { color: var(--red, #ff6369); }
+    .bl-lines li.final .bl-text { color: var(--text, #eef0f3); font-weight: 600; }
+    .bl-cur { display: inline-block; width: 7px; height: 13px; margin-left: 3px; vertical-align: -2px; background: var(--accent, #4c8dff); animation: blBlink 1s steps(1) infinite; }
     @keyframes blBlink { 50% { opacity: 0; } }
     @media (prefers-reduced-motion: reduce) { .bl-lines li { transition: none; } .bl-cur { animation: none; } }`;
 }

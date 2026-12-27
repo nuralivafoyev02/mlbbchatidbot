@@ -34,6 +34,9 @@
 // ---------------------------------------------------------------------------
 
 const DEFAULT_CAP_SELECTOR = [
+  ".hero",
+  ".list-card",
+  ".theme-seg",
   ".card",
   ".hero-card",
   ".stat-card",
@@ -163,9 +166,11 @@ function buildSnowScript() {
         var g = c.getContext("2d");
         var mid = size / 2;
         var grad = g.createRadialGradient(mid, mid, 0, mid, mid, mid);
-        grad.addColorStop(0, "rgba(255,255,255,1)");
-        grad.addColorStop(0.45, "rgba(255,255,255,0.85)");
-        grad.addColorStop(1, "rgba(255,255,255,0)");
+        // Yorug' fonda oq qor ko'rinmaydi — parchalar moviy tusda.
+        var rgb = root.getAttribute("data-theme") === "light" ? "122,160,226" : "255,255,255";
+        grad.addColorStop(0, "rgba(" + rgb + ",1)");
+        grad.addColorStop(0.45, "rgba(" + rgb + ",0.85)");
+        grad.addColorStop(1, "rgba(" + rgb + ",0)");
         g.fillStyle = grad;
         g.fillRect(0, 0, size, size);
         return { img: c, half: size / 2 };
@@ -303,6 +308,11 @@ function buildSnowScript() {
         else stop(false);
       }
 
+      // Mavzu almashdi (api/_ui.js) — parchalar yangi rangda qayta chiziladi.
+      window.addEventListener("mlbb:theme", function () {
+        if (canvas) sprites = SIZES.map(makeSprite);
+      });
+
       // Sahifa yashirin / Mini App yig'ilgan — to'liq to'xtaymiz.
       document.addEventListener("visibilitychange", function () {
         hidden = document.hidden;
@@ -396,8 +406,8 @@ function buildSnowScript() {
         var id = "sg" + Math.random().toString(36).slice(2, 8);
         return '<svg viewBox="0 0 ' + w.toFixed(1) + " " + h + '" preserveAspectRatio="none" aria-hidden="true">' +
           '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1">' +
-          '<stop offset="0" stop-color="#ffffff"/><stop offset=".65" stop-color="#f1f6ff"/><stop offset="1" stop-color="#c5d6ff"/></linearGradient></defs>' +
-          '<path d="' + d + '" fill="rgba(15,23,60,.35)" transform="translate(0,1.8)"/>' +
+          '<stop offset="0" style="stop-color:var(--snow-top,#ffffff)"/><stop offset=".65" style="stop-color:var(--snow-mid,#f1f6ff)"/><stop offset="1" style="stop-color:var(--snow-low,#c5d6ff)"/></linearGradient></defs>' +
+          '<path d="' + d + '" style="fill:var(--snow-shade,rgba(15,23,60,.35))" transform="translate(0,1.8)"/>' +
           '<path d="' + d + '" fill="url(#' + id + ')"/>' +
           "</svg>";
       }
