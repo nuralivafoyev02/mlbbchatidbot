@@ -709,7 +709,7 @@
     .svc { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; text-align: left; min-width: 0; padding: 12px; border-radius: var(--radius); background: var(--surface); transition: transform .12s; }
     .svc:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .svc:active { transform: scale(.98); }
-    .svc.off { opacity: .55; }
+    .svc.off { opacity: .55; cursor: default; pointer-events: none; }
     .svc b { font-size: 13.5px; font-weight: 600; line-height: 1.25; }
 
     /* Ro'yxat guruhi — bitta karta, qatorlar orasida chiziq */
@@ -1625,7 +1625,8 @@
       }
 
       // Bosh sahifa → "Xizmatlar": bosilganda xizmat sahifasiga (?view=...) o'tadi.
-      // Balans va o'chiq/yoqiqligi o'sha sahifada va serverda tekshiriladi.
+      // Admin panelda o'chirilgan xizmat bosilmaydi; balans va holat xizmat
+      // sahifasida va serverda ham qayta tekshiriladi.
       var SERVICE_VIEWS = {
         device_logout: { icon: "phone-flip", tone: "" },
         change_email: { icon: "envelope-arrow-up", tone: "pink" },
@@ -1636,7 +1637,7 @@
         if (!items.length) return "";
         return '<div class="section-title">' + esc(L("services")) + '</div><div class="svc-grid">' + items.map(function (x) {
           var v = SERVICE_VIEWS[x.id];
-          return '<button class="svc' + (x.enabled ? "" : " off") + '" data-service="' + esc(x.id) + '">' +
+          return '<button type="button" class="svc' + (x.enabled ? '" data-service="' + esc(x.id) + '"' : ' off" disabled') + ">" +
             '<div class="item-ico ' + v.tone + '">' + icon(v.icon) + "</div>" +
             "<b>" + esc(L("svc_" + x.id)) + "</b>" +
             (x.enabled
@@ -1645,7 +1646,8 @@
         }).join("") + "</div>";
       }
       function openService(id) {
-        if (!SERVICE_VIEWS[id]) return;
+        var service = (state.data.services || []).filter(function (x) { return x.id === id; })[0];
+        if (!SERVICE_VIEWS[id] || !service || !service.enabled) return;
         haptic("light");
         location.href = API_URL + "?view=" + encodeURIComponent(id) + "&from=cabinet";
       }

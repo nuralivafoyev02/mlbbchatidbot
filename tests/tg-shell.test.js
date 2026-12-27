@@ -115,3 +115,29 @@ test("tg-shell: theme picker is in the cabinet and account settings, and snow fo
   const html = injectTelegramShell(`<html><head>${SHELL_MARKER}</head></html>`);
   assert.match(html.match(/<script id="tg-snow-script">([\s\S]*?)<\/script>/)[1], /mlbb:theme/);
 });
+
+test("cabinet: a service turned off in the admin panel is a disabled button that cannot be opened", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "api", "cabinet-miniapp.html"), "utf8");
+  const block = source.slice(source.indexOf("var SERVICE_VIEWS = {"), source.indexOf("function renderAccounts()"));
+  const location = { href: "" };
+  const state = { data: { services: [
+    { id: "device_logout", enabled: true, price: 1000 },
+    { id: "change_email", enabled: false, price: 1000 },
+  ] } };
+  const id = (value) => String(value);
+  const { servicesHtml, openService } = new Function(
+    "state", "location", "L", "esc", "som", "icon", "haptic", "API_URL",
+    `${block}; return { servicesHtml, openService };`,
+  )(state, location, id, id, id, id, () => {}, "/api/account");
+
+  const [on, off] = servicesHtml(state.data.services).match(/<button[^>]*>/g);
+  assert.match(on, /data-service="device_logout"/);
+  assert.doesNotMatch(on, /disabled/);
+  assert.match(off, /class="svc off" disabled>/);
+  assert.doesNotMatch(off, /data-service/);
+
+  openService("change_email");
+  assert.equal(location.href, "");
+  openService("device_logout");
+  assert.equal(location.href, "/api/account?view=device_logout&from=cabinet");
+});
