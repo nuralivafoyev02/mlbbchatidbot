@@ -259,3 +259,13 @@ test("main group is told who invited whom and what both sides got", async () => 
   await make(async () => { throw new Error("db"); }).notifyMainGroupReferral(reward, { user_id: 11, amount: 60000 });
   assert.equal(sent[1].text.match(/➕|\+\d/g).filter((x) => x.startsWith("+")).length, 1);
 });
+
+test("the link's bot name comes from the token owner, asked once; env is only a fallback", async () => {
+  let calls = 0;
+  const ok = async () => { calls += 1; return new Response('{"ok":true,"result":{"username":"checkmlbbidBot"}}'); };
+  assert.equal(await referral.resolveBotUsername("1:a", "wrongbot", ok), "checkmlbbidBot");
+  assert.equal(await referral.resolveBotUsername("1:a", "", ok), "checkmlbbidBot");
+  assert.equal(calls, 1);
+  assert.equal(await referral.resolveBotUsername("2:b", "envbot", async () => { throw new Error("net"); }), "envbot");
+  assert.equal(await referral.resolveBotUsername("2:b", "", ok), "checkmlbbidBot", "xato eslab qolinmaydi");
+});

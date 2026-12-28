@@ -59,6 +59,26 @@ function referralLink(botUsername, userId) {
   return name ? `https://t.me/${name}?start=ref_${userId}` : null;
 }
 
+// Havoladagi bot nomi token egasidan (getMe) olinadi: env qiymati bo'sh yoki
+// boshqa botniki bo'lsa ham havola to'g'ri botga olib boradi. Nom bir marta
+// so'raladi; Telegram javob bermasa — env qiymati.
+const botNames = new Map();
+async function resolveBotUsername(token, fallback = "", fetchFn = fetch) {
+  if (botNames.has(token)) return botNames.get(token);
+  try {
+    const response = await fetchFn(`https://api.telegram.org/bot${token}/getMe`, { signal: AbortSignal.timeout(4000) });
+    const name = (await response.json())?.result?.username;
+    if (/^\w{4,40}$/.test(name || "")) {
+      botNames.set(token, name);
+      return name;
+    }
+  } catch {
+    // tarmoq xatosi — quyidagi zaxira qiymat (xatoda token matnga tushmasin).
+    console.error("[REFERRAL_BOT_NAME] getMe javob bermadi");
+  }
+  return fallback;
+}
+
 // wallet_credit_topup natijasidagi mukofot: { userId, amount, percent, balance, friend } yoki null.
 function referralRewardOf(result) {
   const reward = result?.referral;
@@ -76,5 +96,6 @@ module.exports = {
   saveReferralConfig,
   parseReferralStart,
   referralLink,
+  resolveBotUsername,
   referralRewardOf,
 };
