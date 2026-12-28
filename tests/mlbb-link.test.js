@@ -1705,6 +1705,34 @@ test("unbind: a rejected confirm is refunded, an unknown result is kept and repo
   }
 });
 
+test("unbind: a short provider 502 is retried, but never on login or confirm", async () => {
+  const { requestUnbind } = require("../api/_jebray-reseller.js");
+  const session = "abcdef123456abcdef123456";
+  const run = async (input, failures) => {
+    let calls = 0;
+    const fetchImpl = async () => {
+      calls += 1;
+      return calls <= failures
+        ? new Response("<html><head><title>502 Bad Gateway</title></head></html>", { status: 502 })
+        : jsonResponse({ success: true, session_id: session, platforms: [], remaining_platforms: [] });
+    };
+    const result = await requestUnbind(input, { apiKey: "k", fetchImpl, retryDelaysMs: [0, 0] }).catch((error) => error);
+    return { calls, result };
+  };
+
+  const start = await run({ step: "start", email: "own@gmail.com" }, 2);
+  assert.deepEqual([start.calls, start.result.ok], [3, true]);
+
+  const down = await run({ step: "start", email: "own@gmail.com" }, 9);
+  assert.deepEqual([down.calls, down.result.reason, down.result.status], [3, "service_unavailable", 502]);
+  assert.match(down.result.detail, /non-JSON: 502 Bad Gateway/);
+
+  const login = await run({ step: "login", sessionId: session, code: "123456" }, 1);
+  assert.deepEqual([login.calls, login.result.reason], [1, "service_unavailable"]);
+  const confirm = await run({ step: "confirm", sessionId: session, code: "123456" }, 1);
+  assert.deepEqual([confirm.calls, confirm.result.reason], [1, "result_unknown"]);
+});
+
 test("unbind: bot command, menu button and admin pause", async () => {
   const supabase = createFakeSupabase();
   const net = installFetch({ supabase, arenaHandler: defaultArenaHandler });

@@ -381,7 +381,32 @@ function normalizePlatforms(list) {
     }));
 }
 
+// Jebray'ning qisqa uzilishi (502/504; hujjatda "coba sebentar lagi") — o'zimiz
+// qayta urinamiz. Faqat pul yechilmaydigan va emaildagi kod sarflanmaydigan
+// bosqichlarda: login/confirm qayta yuborilmaydi. Umumiy vaqt maxDuration (30 s) ichida.
+const UNBIND_RETRY_STEPS = new Set(["start", "send_code", "cancel"]);
+const UNBIND_RETRY_DELAYS_MS = [1000, 2500];
+const UNBIND_TOTAL_MS = 24000;
+
 async function requestUnbind(input, options = {}) {
+  const startedAt = Date.now();
+  const delays = UNBIND_RETRY_STEPS.has(String(input?.step || "")) ? options.retryDelaysMs || UNBIND_RETRY_DELAYS_MS : [];
+
+  for (let attempt = 0; ; attempt += 1) {
+    const left = UNBIND_TOTAL_MS - (Date.now() - startedAt);
+    try {
+      return await requestUnbindOnce(input, { ...options, timeoutMs: Math.min(Number(options.timeoutMs) || 20000, left) });
+    } catch (error) {
+      const gateway = error instanceof JebrayResellerError && (error.status === 502 || error.status === 504);
+      const delay = delays[attempt];
+      if (!gateway || delay === undefined || left - delay < 5000) throw error;
+      console.warn("[UNBIND_RETRY]", input.step, error.status, error.detail || "");
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
+async function requestUnbindOnce(input, options = {}) {
   const parsed = validateUnbindInput(input);
   const { step } = parsed;
   const apiKey = String(options.apiKey ?? process.env.JEBRAY_RESELLER_API_KEY ?? "").trim();
@@ -429,7 +454,14 @@ async function requestUnbind(input, options = {}) {
   try {
     payload = JSON.parse(responseText);
   } catch {
-    throw new JebrayResellerError(step === "confirm" ? "result_unknown" : "service_unavailable", response.status);
+    // JSON emas — odatda gateway'ning HTML xato sahifasi; sababi jurnalda ko'rinsin.
+    const page = responseText.replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    throw new JebrayResellerError(
+      step === "confirm" ? "result_unknown" : "service_unavailable",
+      response.status,
+      null,
+      `non-JSON: ${page || "(empty)"}`.slice(0, 160)
+    );
   }
 
   if (!response.ok || payload?.success !== true) {
