@@ -37,6 +37,7 @@ async function createDb() {
     "019_shop_orders.sql", "020_wallet.sql", "021_wallet_exact_amount.sql", "022_wallet_hamyon.sql",
     "023_wallet_provider_columns.sql", "032_redeem_codes.sql",
     "036_referrals.sql", "036_referrals.sql", // qayta ishga tushirish xavfsiz
+    "037_referral_min_topup.sql", "037_referral_min_topup.sql",
   ]) {
     await db.exec(fs.readFileSync(path.join(__dirname, "..", "supabase", file), "utf8"));
   }
@@ -78,22 +79,25 @@ test("referral sql: only a genuinely new user is bound, once, and never to thems
   await db.close();
 });
 
-test("referral sql: 10% to the referrer from 50 000, +10% to the friend's first top-up, never twice", async () => {
+test("referral sql: from 50 000 both sides get 10%, the friend only once, never twice per payment", async () => {
   const { db, one, pay, balance } = await createDb();
   await one("select referral_bind(11, 1)");
 
+  await db.query("update bot_users set first_name = 'Vali' where user_id = 11");
   const small = await pay(11, 49999);
-  assert.deepEqual([small.first.bonus, small.first.bonus_percent, small.first.referral], [4999, 10, undefined]);
+  assert.deepEqual([small.first.bonus, small.first.referral], [undefined, undefined], "50 000 dan kam — ikkalasiga ham yo'q");
+  assert.deepEqual(await one("select topup_bonus_preview(11)"), { source: "referral", percent: 10, min: 50000, max: null }, "bonus sarflanmadi");
   assert.equal(await balance(1), 0);
 
   const big = await pay(11, 50000);
-  assert.equal(big.first.bonus, undefined, "xush kelibsiz bonusi faqat birinchisida");
-  assert.deepEqual(big.first.referral, { referrer_id: 1, amount: 5000, percent: 10, balance: 5000 });
+  assert.deepEqual([big.first.bonus, big.first.bonus_percent], [5000, 10]);
+  assert.deepEqual(big.first.referral, { referrer_id: 1, amount: 5000, percent: 10, balance: 5000, friend: "Vali" });
+  assert.equal((await one("select topup_bonus_preview(11)")).source, null);
   assert.equal(big.again.referral, undefined, "qayta callback mukofot bermaydi");
   assert.equal(await balance(1), 5000);
-  assert.equal(await balance(11), 49999 + 4999 + 50000);
+  assert.equal(await balance(11), 49999 + 50000 + 5000);
 
-  await pay(11, 100000);
+  assert.equal((await pay(11, 100000)).first.bonus, undefined, "yangi mijoz bonusi faqat bir marta");
   assert.equal(await balance(1), 15000, "har bir mos to'ldirishdan");
   assert.equal(await one("select count(*)::int from wallet_transactions where kind = 'referral'"), 2);
 
@@ -112,9 +116,11 @@ test("referral sql: users without a referrer are unaffected; promo bonus does no
   await one("select referral_bind(12, 1)");
   await db.query("insert into redeem_codes (code, batch_id, kind, amount, max_uses) values ('PROMO20', 'b', 'topup_bonus', 20, 1)");
   await one("select redeem_apply(12, 'PROMO20')");
+  assert.deepEqual(await one("select topup_bonus_preview(12)"), { source: "promo", percent: 20, min: 0, max: null });
   const promo = await pay(12, 10000);
   assert.deepEqual([promo.first.bonus, promo.first.bonus_percent], [2000, 20]);
-  assert.deepEqual((await pay(12, 10000)).first.bonus, 1000, "referal bonusi keyingisiga qoldi");
+  assert.deepEqual((await pay(12, 50000)).first.bonus, 5000, "referal bonusi keyingisiga qoldi");
+  assert.equal((await one("select topup_bonus_preview(2)")).source, null);
 
   await db.query(`insert into bot_settings (key, value) values ('referral_config', '{"enabled": true, "percent": 5, "minTopup": 20000, "welcomePercent": 0}')`);
   assert.equal((await pay(12, 20000)).first.referral.amount, 1000);
@@ -125,7 +131,7 @@ test("referral sql: users without a referrer are unaffected; promo bonus does no
   await db.query(`delete from bot_settings`);
   await db.query("update bot_users set is_blocked = true where user_id = 1");
   assert.equal((await pay(12, 90000)).first.referral, undefined, "bloklangan taklifchiga berilmaydi");
-  assert.equal(await balance(1), 6000);
+  assert.equal(await balance(1), 11000);
   await db.close();
 });
 
@@ -190,7 +196,7 @@ test("bot: the referral link binds before the membership gate and both sides are
   try {
     await ctx.say(8801, "/start ref_77");
     assert.deepEqual(ctx.rpcCalls[0], { name: "referral_bind", args: { p_user_id: "8801", p_referrer_id: "77" } });
-    assert.match(ctx.sent.find((m) => String(m.chat_id) === "8801").text, /\+10%/);
+    assert.match(ctx.sent.find((m) => String(m.chat_id) === "8801").text, /50 000.*\+10%/s);
     assert.match(ctx.sent.find((m) => String(m.chat_id) === "77").text, /50 000/);
   } finally {
     ctx.restore();
@@ -221,7 +227,8 @@ test("bot: /referral shows the personal link, rules and results with a share but
 
 test("reward message and admin journal", () => {
   const { buildReferralRewardText } = require("../api/_shop-notify.js");
-  const reward = referral.referralRewardOf({ referral: { referrer_id: 1, amount: 5000, percent: 10, balance: 7000 } });
+  const reward = referral.referralRewardOf({ referral: { referrer_id: 1, amount: 5000, percent: 10, balance: 7000, friend: "<Vali>" } });
+  assert.match(buildReferralRewardText(reward), /&lt;Vali&gt;<\/b> balansini to'ldirdi/);
   assert.match(buildReferralRewardText(reward), /\(10%\): <b>\+5 000 so'm/);
   const { describeAdminAction } = require("../api/_admin-audit.js");
   const entry = describeAdminAction("referral_save", { body: {}, data: { config: { enabled: true, percent: 10, minTopup: 50000, welcomePercent: 5 } } });

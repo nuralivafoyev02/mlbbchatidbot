@@ -193,6 +193,8 @@ module.exports = async function handler(req, res) {
         return await handleBuyLimit(res, ctx);
       case "buy_firstmail":
         return await handleBuyFirstmail(res, ctx);
+      case "topup_bonus":
+        return await handleTopupBonus(res, ctx);
       case "referral":
         return await handleReferral(res, ctx);
       // Balans
@@ -1646,6 +1648,19 @@ async function handleReferral(res, { config, user }) {
     console.error("[REFERRAL_INFO]", error?.message);
     return json(res, 503, { ok: false, error: "referral_unavailable" });
   }
+}
+
+// To'ldirish oynasi: keyingi to'ldirishga bonus bormi (supabase/037). Faqat
+// ma'lumot — olib bo'lmasa to'ldirish bonussiz yozuv bilan davom etadi.
+async function handleTopupBonus(res, { config, user }) {
+  const info = await settle(supabaseRpc(config, "topup_bonus_preview", { p_user_id: String(user.id) }), "TOPUP_BONUS");
+  const percent = Number(info?.percent) || 0;
+  return json(res, 200, {
+    ok: true,
+    bonus: info?.source && percent > 0
+      ? { source: info.source, percent, min: Number(info.min) || 0, max: Number(info.max) || null }
+      : null,
+  });
 }
 
 // Asosiy guruhga "X balansini N so'mga to'ldirdi" (best effort). Callback'da

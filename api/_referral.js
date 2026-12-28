@@ -59,12 +59,12 @@ function referralLink(botUsername, userId) {
   return name ? `https://t.me/${name}?start=ref_${userId}` : null;
 }
 
-// wallet_credit_topup natijasidagi mukofot: { userId, amount, percent, balance } yoki null.
+// wallet_credit_topup natijasidagi mukofot: { userId, amount, percent, balance, friend } yoki null.
 function referralRewardOf(result) {
   const reward = result?.referral;
   const amount = Number(reward?.amount) || 0;
   if (amount <= 0 || !/^\d{1,20}$/.test(String(reward.referrer_id || ""))) return null;
-  return { userId: String(reward.referrer_id), amount, percent: Number(reward.percent) || null, balance: Number(reward.balance) || 0 };
+  return { userId: String(reward.referrer_id), amount, percent: Number(reward.percent) || null, balance: Number(reward.balance) || 0, friend: String(reward.friend || "").slice(0, 64) };
 }
 
 module.exports = {

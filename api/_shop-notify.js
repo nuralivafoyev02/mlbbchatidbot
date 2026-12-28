@@ -354,12 +354,14 @@ function buildTopupCreditedText(amount, balance, bonus = null) {
 }
 
 // Taklif qilgan odamga: do'sti balansini to'ldirdi (supabase/036). Do'stning
-// kimligi va to'lov summasi aytilmaydi.
+// ismi aytiladi, to'lov summasi — yo'q.
 function buildReferralRewardText(reward) {
   return [
     "🎁 <b>Referal bonusi</b>",
     "",
-    "Siz taklif qilgan do'stingiz balansini to'ldirdi.",
+    reward.friend
+      ? `Do'stingiz <b>${escapeHtml(reward.friend)}</b> balansini to'ldirdi va sizga bonus berildi.`
+      : "Siz taklif qilgan do'stingiz balansini to'ldirdi va sizga bonus berildi.",
     `➕ Sizga${reward.percent ? ` (${escapeHtml(String(reward.percent))}%)` : ""}: <b>+${escapeHtml(formatSom(reward.amount))}</b>`,
     `💳 Joriy balans: <b>${escapeHtml(formatSom(reward.balance))}</b>`,
   ].join("\n");

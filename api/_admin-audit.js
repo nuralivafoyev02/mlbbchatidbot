@@ -320,7 +320,7 @@ const DESCRIBERS = {
       lines: [
         `🎁 Referal tizimi ${onOff(c.enabled)}`,
         `Taklif qilganga: <b>${esc(c.percent)}%</b> (${som(c.minTopup)}dan boshlab)`,
-        `Yangi mijozga birinchi to'ldirishda: <b>+${esc(c.welcomePercent)}%</b>`,
+        `Yangi mijozga bir marta: <b>+${esc(c.welcomePercent)}%</b> (o'sha summadan boshlab)`,
       ],
     };
   },

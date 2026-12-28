@@ -4223,7 +4223,10 @@ async function bindReferral(chatId, user, referrerId) {
       loadUserLangFromSupabase(referrerId),
     ]);
     if (config.welcomePercent > 0) {
-      await safeSendMessage(chatId, t("referral_welcome", getUserLang(user.id), { percent: config.welcomePercent }), null);
+      await safeSendMessage(chatId, t("referral_welcome", getUserLang(user.id), {
+        percent: config.welcomePercent,
+        min: formatShopSom(config.minTopup, getUserLang(user.id)),
+      }), null);
     }
     if (config.percent > 0) {
       const lang = storedLang || DEFAULT_LANG;
@@ -4255,7 +4258,7 @@ async function handleReferralCommand(chatId, user) {
   await sendMessage(chatId, t("referral_info", lang, {
     percent: config.percent,
     min: formatShopSom(config.minTopup, lang),
-    welcome: config.welcomePercent > 0 ? t("referral_info_welcome", lang, { percent: config.welcomePercent }) : "",
+    welcome: config.welcomePercent > 0 ? t("referral_info_welcome", lang, { percent: config.welcomePercent, min: formatShopSom(config.minTopup, lang) }) : "",
     link,
     invited: Number(info.invited) || 0,
     earned: formatShopSom(Number(info.earned) || 0, lang),
