@@ -196,6 +196,8 @@ async function routeAction(action, req, res, body) {
       return handleShopDnPackDelete(req, res, body);
     case "referral_get":
       return handleReferralGet(req, res);
+    case "referral_friends":
+      return handleReferralFriends(req, res, body);
     case "referral_save":
       return handleReferralSave(req, res, body);
     case "redeem_list":
@@ -1922,6 +1924,17 @@ async function handleReferralGet(req, res) {
     return json(res, 200, { ok: true, data: { config, stats } });
   } catch (e) {
     return referralFailure(res, "GET", e);
+  }
+}
+
+async function handleReferralFriends(req, res, body) {
+  if (!(await requireAuth(req, res))) return;
+  const userId = String(body.user_id || "");
+  if (!/^\d{1,20}$/.test(userId)) return json(res, 400, { ok: false, error: "invalid_user", message: "Foydalanuvchi topilmadi" });
+  try {
+    return json(res, 200, { ok: true, data: { friends: await referral.listReferralFriends(supabaseRequest, userId) } });
+  } catch (e) {
+    return referralFailure(res, "FRIENDS", e);
   }
 }
 

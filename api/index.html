@@ -8758,15 +8758,41 @@
           dlFormatInput(min);
           var top = s.top || [];
           document.getElementById("rfTop").innerHTML = top.length
-            ? '<div class="settings-label" style="margin:14px 4px 8px">Eng faol taklifchilar</div>' + top.map(function (u) {
-              return '<div class="fm-item" style="cursor:default"><div style="flex:1;min-width:0"><b>' + esc(u.username ? "@" + u.username : u.first_name || u.user_id) + "</b>" +
-                '<div style="font-size:11px;color:var(--text2)">' + (Number(u.invited) || 0) + " ta taklif · ID " + esc(u.user_id) + "</div></div><b>" + esc(formatSom(Number(u.earned) || 0)) + "</b></div>";
+            ? '<div class="settings-label" style="margin:14px 4px 8px">Eng faol taklifchilar (bossangiz do\'stlari chiqadi)</div>' + top.map(function (u) {
+              return '<div class="fm-item" data-rf-user="' + esc(u.user_id) + '"><div style="flex:1;min-width:0"><b>' + esc(u.username ? "@" + u.username : u.first_name || u.user_id) + "</b>" +
+                '<div style="font-size:11px;color:var(--text2)">' + (Number(u.invited) || 0) + " ta taklif · ID " + esc(u.user_id) + "</div></div><b>" + esc(formatSom(Number(u.earned) || 0)) + '</b></div><div data-rf-friends="' + esc(u.user_id) + '" hidden style="padding:0 6px 8px 18px"></div>';
             }).join("") : "";
+          document.querySelectorAll("#rfTop [data-rf-user]").forEach(function (el) {
+            el.addEventListener("click", function () { toggleRfFriends(el.getAttribute("data-rf-user")); });
+          });
         }).catch(function () {
           document.getElementById("shopRfMeta").textContent = "Server bilan bog'lanishda xatolik";
         });
       }
       window.loadReferral = loadReferral;
+
+      // Taklifchi bosilganda — u taklif qilganlar, eng ko'p bonus bergani yuqorida.
+      function toggleRfFriends(userId) {
+        var box = document.querySelector('#rfTop [data-rf-friends="' + userId + '"]');
+        hapticLight();
+        if (!box.hidden) { box.hidden = true; return; }
+        box.hidden = false;
+        if (box.getAttribute("data-loaded")) return;
+        box.innerHTML = buildFmSkeleton();
+        var fail = function (text) {
+          box.hidden = true;
+          showToast("❌ " + (text || "Server bilan bog'lanishda xatolik"), "error");
+        };
+        api("referral_friends", { user_id: userId }).then(function (result) {
+          if (!result.ok || !result.data) { fail(result.message); return; }
+          box.setAttribute("data-loaded", "1");
+          box.innerHTML = result.data.friends.map(function (f) {
+            return '<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px"><div style="flex:1;min-width:0">' +
+              esc(f.username ? "@" + f.username : f.first_name || f.user_id) + '<div style="font-size:11px;color:var(--text2)">ID ' + esc(f.user_id) + " · " + (Number(f.topups) || 0) + " ta bonusli to'ldirish</div></div><b>" +
+              esc(formatSom(Number(f.earned) || 0)) + "</b></div>";
+          }).join("");
+        }).catch(function () { fail(); });
+      }
 
       function showRfView(open) {
         hapticLight();

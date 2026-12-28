@@ -269,3 +269,22 @@ test("the link's bot name comes from the token owner, asked once; env is only a 
   assert.equal(await referral.resolveBotUsername("2:b", "envbot", async () => { throw new Error("net"); }), "envbot");
   assert.equal(await referral.resolveBotUsername("2:b", "", ok), "checkmlbbidBot", "xato eslab qolinmaydi");
 });
+
+test("friends list: biggest bonus first, then the newest; names attached", async () => {
+  const data = {
+    referrals: [
+      { user_id: 13, created_at: "2026-12-28T10:00:00Z" },
+      { user_id: 12, created_at: "2026-12-27T10:00:00Z" },
+      { user_id: 11, created_at: "2026-12-26T10:00:00Z" },
+      { user_id: 14, created_at: "2026-12-25T10:00:00Z" },
+    ],
+    referral_rewards: [{ user_id: 11, amount: 5000 }, { user_id: 12, amount: 7000 }, { user_id: 11, amount: 6000 }],
+    bot_users: [{ user_id: 11, first_name: "Vali", username: "vali" }],
+  };
+  const urls = [];
+  const list = await referral.listReferralFriends(async (url) => { urls.push(url); return data[/^\/(\w+)/.exec(url)[1]]; }, 1);
+  assert.deepEqual(list.map((f) => [f.user_id, f.earned, f.topups]), [["11", 11000, 2], ["12", 7000, 1], ["13", 0, 0], ["14", 0, 0]]);
+  assert.deepEqual([list[0].first_name, list[0].username, list[1].first_name], ["Vali", "vali", ""]);
+  assert.ok(urls.slice(0, 2).every((u) => u.includes("referrer_id=eq.1&")), "faqat o'z do'stlari");
+  assert.deepEqual(await referral.listReferralFriends(async () => [], 1), []);
+});

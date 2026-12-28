@@ -302,7 +302,7 @@
     .prof-id { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 5px 10px; border-radius: 10px; font-size: 12px; color: var(--text2); background: var(--surface); border: 1px solid var(--border); }
     .prof-id code { font-family: inherit; color: var(--text); font-weight: 700; }
     /* Referal oynasi: skeleton va tayyor holat bir xil o'lchamda — oyna sakramaydi. */
-    .rf { display: flex; flex-direction: column; gap: 14px; min-height: min(74vh, 640px); }
+    .rf { display: flex; flex-direction: column; gap: 14px; min-height: calc(min(88vh, 100vh - var(--top-space, 0px) - 12px) - 68px); }
     .rf > * { margin: 0 !important; }
     .rf .set-row { padding: 16px 14px; }
     .rf .set-body { font-size: 14.5px; line-height: 1.45; }
@@ -311,8 +311,14 @@
     .rf .payrow .grow { min-width: 0; }
     .rf .payrow .v { font-size: 11.5px; font-weight: 600; letter-spacing: -.1px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .rf .skeleton { height: auto; }
-    .rf .rf-end { margin-top: auto !important; }
-    .rf .rf-end .lead { margin: 12px 0 0; }
+    .rf .lead { font-size: 12.5px; }
+    .rf-title { font-size: 13px; font-weight: 700; margin: 4px 0 8px; }
+    .rf-friend { display: flex; align-items: center; gap: 12px; padding: 11px 14px; }
+    .rf-friend + .rf-friend { border-top: 1px solid var(--border); }
+    .rf-friend .set-body { min-width: 0; flex: 1; }
+    .rf-friend .set-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rf-friend .sum { flex: none; font-size: 13.5px; font-weight: 700; color: var(--green); }
+    .rf-friend .sum.zero { color: var(--text2); font-weight: 600; }
     .tp-bonus { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
     .tp-bonus[hidden] { display: none; }
     .tp-bonus .bi { font-size: 20px; color: var(--accent); }
@@ -801,7 +807,7 @@
       var I18N = {
         uz: {
           set_title: "Sozlamalar", set_open: "Sozlamalarni ochish", set_referral: "Referal tizimi", set_referral_sub: "Do'stlarni taklif qiling — bonus oling",
-          tx_referral: "Referal bonusi", rf_rule1: "Do'stingiz balansini {min} yoki undan ko'proqqa to'ldirsa, har safar sizga {p}% bonus", rf_rule2: "Do'stingiz ham bir marta +{p}% bonus oladi ({min}dan boshlab)", tb_have: "Sizda bonus bor: +{p}%", tb_need: "Bonus ishlashi uchun kamida {min}ga to'ldiring", tb_any: "Summani kiriting, bonus shu yerda ko'rinadi", tb_sum: "+{b} bonus. Balansga {t} tushadi", rf_link: "Sizning havolangiz", rf_share: "Do'stlarga yuborish", rf_text: "MLBB akkaunt xizmatlari bitta botda. Shu havola orqali kiring!", rf_inv: "Taklif qilingan", rf_pay: "To'ldirgan", rf_earn: "Ishlangan", rf_note: "Faqat botga yangi kirgan do'stlar hisoblanadi. Bonus balansga darhol tushadi.", rf_off: "Referal tizimi vaqtincha o'chirilgan", rf_err: "Ma'lumotni yuklab bo'lmadi. Birozdan keyin urinib ko'ring",
+          tx_referral: "Referal bonusi", rf_rule1: "Do'stingiz balansini {min} yoki undan ko'proqqa to'ldirsa, har safar sizga {p}% bonus", rf_rule2: "Do'stingiz ham bir marta +{p}% bonus oladi ({min}dan boshlab)", tb_have: "Sizda bonus bor: +{p}%", tb_need: "Bonus ishlashi uchun kamida {min}ga to'ldiring", tb_any: "Summani kiriting, bonus shu yerda ko'rinadi", tb_sum: "+{b} bonus. Balansga {t} tushadi", rf_link: "Sizning havolangiz", rf_share: "Do'stlarga yuborish", rf_text: "MLBB akkaunt xizmatlari bitta botda. Shu havola orqali kiring!", rf_inv: "Taklif qilingan", rf_friends: "Taklif qilingan do'stlar", rf_none: "Hali hech kim qo'shilmagan. Havolangizni do'stlaringizga yuboring", rf_user: "Foydalanuvchi", rf_times: "{n} marta bonus berdi", rf_wait: "Hali bonus yo'q", rf_pay: "To'ldirgan", rf_earn: "Ishlangan", rf_note: "Faqat botga yangi kirgan do'stlar hisoblanadi. Bonus balansga darhol tushadi.", rf_off: "Referal tizimi vaqtincha o'chirilgan", rf_err: "Ma'lumotni yuklab bo'lmadi. Birozdan keyin urinib ko'ring",
           set_system: "Tizim sozlamalari", set_lang: "Til", set_lang_sub: "Bot va kabinet tili", set_haptics: "Vibratsiya", set_haptics_sub: "Bosilganda yengil titrash",
           set_theme: "Ko'rinish", set_motion: "Animatsiyalar", set_motion_sub: "O'tish va oyna animatsiyalari", set_snow: "Qorli rejim", set_snow_sub: "Qor yog'ishi va kartalardagi qor uyumlari", set_groups: "Foydali havolalar", set_help: "Yordam", set_help_sub: "Savol yoki muammo bo'lsa yozing",
           set_lang_saved: "Til saqlandi", set_lang_title: "Tilni tanlang", soon_badge: "Soon",
@@ -892,7 +898,7 @@
         },
         ru: {
           set_title: "Настройки", set_open: "Открыть настройки", set_referral: "Реферальная система", set_referral_sub: "Приглашайте друзей — получайте бонусы",
-          tx_referral: "Реферальный бонус", rf_rule1: "Каждый раз, когда друг пополняет баланс на {min} или больше, вы получаете {p}%", rf_rule2: "Другу — один раз бонус +{p}% (от {min})", tb_have: "У вас есть бонус: +{p}%", tb_need: "Чтобы бонус сработал, пополните минимум на {min}", tb_any: "Введите сумму — бонус появится здесь", tb_sum: "Бонус +{b}. На баланс поступит {t}", rf_link: "Ваша ссылка", rf_share: "Отправить друзьям", rf_text: "Все сервисы для аккаунта MLBB в одном боте. Заходите по ссылке!", rf_inv: "Приглашено", rf_pay: "Пополнили", rf_earn: "Заработано", rf_note: "Учитываются только новые пользователи бота. Бонус сразу поступает на баланс.", rf_off: "Реферальная система временно отключена", rf_err: "Не удалось загрузить данные. Попробуйте позже",
+          tx_referral: "Реферальный бонус", rf_rule1: "Каждый раз, когда друг пополняет баланс на {min} или больше, вы получаете {p}%", rf_rule2: "Другу — один раз бонус +{p}% (от {min})", tb_have: "У вас есть бонус: +{p}%", tb_need: "Чтобы бонус сработал, пополните минимум на {min}", tb_any: "Введите сумму — бонус появится здесь", tb_sum: "Бонус +{b}. На баланс поступит {t}", rf_link: "Ваша ссылка", rf_share: "Отправить друзьям", rf_text: "Все сервисы для аккаунта MLBB в одном боте. Заходите по ссылке!", rf_inv: "Приглашено", rf_friends: "Приглашённые друзья", rf_none: "Пока никто не присоединился. Отправьте ссылку друзьям", rf_user: "Пользователь", rf_times: "бонусов: {n}", rf_wait: "Бонуса пока нет", rf_pay: "Пополнили", rf_earn: "Заработано", rf_note: "Учитываются только новые пользователи бота. Бонус сразу поступает на баланс.", rf_off: "Реферальная система временно отключена", rf_err: "Не удалось загрузить данные. Попробуйте позже",
           set_system: "Настройки системы", set_lang: "Язык", set_lang_sub: "Язык бота и кабинета", set_haptics: "Вибрация", set_haptics_sub: "Лёгкий отклик при нажатии",
           set_theme: "Оформление", set_motion: "Анимации", set_motion_sub: "Анимации переходов и окон", set_snow: "Снежный режим", set_snow_sub: "Падающий снег и сугробы на карточках", set_groups: "Полезные ссылки", set_help: "Помощь", set_help_sub: "Напишите, если есть вопрос или проблема",
           set_lang_saved: "Язык сохранён", set_lang_title: "Выберите язык", soon_badge: "Soon",
@@ -983,7 +989,7 @@
         },
         en: {
           set_title: "Settings", set_open: "Open settings", set_referral: "Referral program", set_referral_sub: "Invite friends — earn bonuses",
-          tx_referral: "Referral bonus", rf_rule1: "Every time a friend tops up {min} or more, you get {p}%", rf_rule2: "Your friend gets a one-time +{p}% bonus (from {min})", tb_have: "You have a bonus: +{p}%", tb_need: "Top up at least {min} to get the bonus", tb_any: "Enter an amount to see your bonus", tb_sum: "+{b} bonus. {t} will reach your balance", rf_link: "Your link", rf_share: "Share with friends", rf_text: "All MLBB account services in one bot. Join with this link!", rf_inv: "Invited", rf_pay: "Topped up", rf_earn: "Earned", rf_note: "Only friends who are new to the bot count. Bonuses reach your balance instantly.", rf_off: "The referral program is temporarily off", rf_err: "Could not load the data. Please try again later",
+          tx_referral: "Referral bonus", rf_rule1: "Every time a friend tops up {min} or more, you get {p}%", rf_rule2: "Your friend gets a one-time +{p}% bonus (from {min})", tb_have: "You have a bonus: +{p}%", tb_need: "Top up at least {min} to get the bonus", tb_any: "Enter an amount to see your bonus", tb_sum: "+{b} bonus. {t} will reach your balance", rf_link: "Your link", rf_share: "Share with friends", rf_text: "All MLBB account services in one bot. Join with this link!", rf_inv: "Invited", rf_friends: "Invited friends", rf_none: "No one has joined yet. Share your link with friends", rf_user: "User", rf_times: "bonuses: {n}", rf_wait: "No bonus yet", rf_pay: "Topped up", rf_earn: "Earned", rf_note: "Only friends who are new to the bot count. Bonuses reach your balance instantly.", rf_off: "The referral program is temporarily off", rf_err: "Could not load the data. Please try again later",
           set_system: "System settings", set_lang: "Language", set_lang_sub: "Bot and cabinet language", set_haptics: "Vibration", set_haptics_sub: "Light feedback on tap",
           set_theme: "Appearance", set_motion: "Animations", set_motion_sub: "Transition and window animations", set_snow: "Snow mode", set_snow_sub: "Falling snow and snowdrifts on cards", set_groups: "Useful Links", set_help: "Help", set_help_sub: "Write to us if you have a question",
           set_lang_saved: "Language saved", set_lang_title: "Choose a language", soon_badge: "Soon",
@@ -2998,7 +3004,7 @@
         var head = "<h2>" + esc(L("set_referral")) + "</h2>";
         var bone = function (h) { return '<div class="skeleton" style="height:' + h + 'px"></div>'; };
         var sheet = openSheet(head + '<div class="rf" aria-busy="true">' + bone(158) + bone(76) +
-          '<div class="stats">' + bone(76) + bone(76) + bone(76) + '</div><div class="rf-end">' + bone(92) + "</div></div>");
+          '<div class="stats">' + bone(76) + bone(76) + bone(76) + "</div>" + bone(50) + bone(150) + "</div>");
         var seq = sheetSeq;
         api("referral").then(function (r) {
           if (seq !== sheetSeq || !sheet.isConnected) return;
@@ -3010,14 +3016,24 @@
           if (r.percent > 0) rules.push(["cash-coin", L("rf_rule1", { min: som(r.minTopup), p: r.percent })]);
           if (r.welcomePercent > 0) rules.push(["gift", L("rf_rule2", { p: r.welcomePercent, min: som(r.minTopup) })]);
           var stat = function (value, label) { return '<div class="stat"><b>' + esc(value) + "</b><span>" + esc(label) + "</span></div>"; };
+          // Server eng ko'p bonus bergan do'stni birinchi qilib yuboradi.
+          var friendsHtml = function (list) {
+            if (!list) return "";
+            return '<div><div class="rf-title">' + esc(L("rf_friends")) + '</div><div class="set-group" style="margin:0">' + (list.length ? list.map(function (f) {
+              var sub = [f.joined_at ? fmtDate(f.joined_at).split(" ")[0] : "", f.earned > 0 ? L("rf_times", { n: f.topups }) : L("rf_wait")].filter(Boolean).join(" · ");
+              return '<div class="rf-friend"><span class="set-body"><span class="set-title" style="display:block">' + esc(f.name || L("rf_user")) + '</span><span class="set-sub" style="display:block">' + esc(sub) + "</span></span>" +
+                '<span class="sum' + (f.earned > 0 ? "" : " zero") + '">' + esc((f.earned > 0 ? "+" : "") + som(f.earned)) + "</span></div>";
+            }).join("") : '<div class="rf-friend"><span class="set-sub">' + esc(L("rf_none")) + "</span></div>") + "</div></div>";
+          };
           setSheet(sheet, head +
             '<div class="rf"><div class="set-group">' + rules.map(function (x) {
               return '<div class="set-row"><span class="set-ico">' + icon(x[0]) + '</span><span class="set-body">' + esc(x[1]) + "</span></div>";
             }).join("") + "</div>" +
             '<div class="paybox">' + payRow(L("rf_link"), r.link.replace(/^https:\/\//, ""), r.link) + "</div>" +
             '<div class="stats">' + stat(r.invited, L("rf_inv")) + stat(r.paying, L("rf_pay")) + stat(som(r.earned), L("rf_earn")) + "</div>" +
-            '<div class="rf-end"><button class="btn primary" id="rfShare">' + icon("send") + " " + esc(L("rf_share")) + "</button>" +
-            '<p class="lead">' + esc(L("rf_note")) + "</p></div></div>");
+            '<button class="btn primary" id="rfShare">' + icon("send") + " " + esc(L("rf_share")) + "</button>" +
+            friendsHtml(r.friends) +
+            '<p class="lead">' + esc(L("rf_note")) + "</p></div>");
           bindCopy(sheet);
           document.getElementById("rfShare").addEventListener("click", function () {
             haptic("light");

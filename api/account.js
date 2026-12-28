@@ -1635,9 +1635,10 @@ async function notifyReferralReward(config, result) {
 // Kabinet → Sozlamalar → Referal: havola, qoidalar va natijalar.
 async function handleReferral(res, { config, user }) {
   try {
-    const [info, botUsername] = await Promise.all([
+    const [info, botUsername, friends] = await Promise.all([
       supabaseRpc(config, "referral_info", { p_user_id: String(user.id) }),
       referral.resolveBotUsername(config.botToken, config.botUsername),
+      settle(referral.listReferralFriends(storeRequest(config), user.id), "REFERRAL_FRIENDS"),
     ]);
     if (!info || typeof info !== "object") throw new Error("empty referral_info");
     return json(res, 200, {
@@ -1647,6 +1648,10 @@ async function handleReferral(res, { config, user }) {
       paying: Number(info.paying) || 0,
       earned: Number(info.earned) || 0,
       link: referral.referralLink(botUsername, user.id),
+      // Taklif qilganga faqat ism ko'rinadi (ID/username emas). null — olib bo'lmadi.
+      friends: friends
+        ? friends.map((f) => ({ name: f.first_name, joined_at: f.joined_at, earned: f.earned, topups: f.topups }))
+        : null,
     });
   } catch (error) {
     console.error("[REFERRAL_INFO]", error?.message);

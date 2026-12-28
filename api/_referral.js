@@ -79,6 +79,40 @@ async function resolveBotUsername(token, fallback = "", fetchFn = fetch) {
   return fallback;
 }
 
+// Taklif qilingan do'stlar va har biridan tushgan bonus: eng ko'p bonus
+// bergani yuqorida, tenglarda — oxirgi qo'shilgani.
+async function listReferralFriends(request, referrerId, limit = 100) {
+  const id = encodeURIComponent(String(referrerId));
+  const [refs, rewards] = await Promise.all([
+    request(`/referrals?referrer_id=eq.${id}&select=user_id,created_at&order=created_at.desc&limit=1000`),
+    request(`/referral_rewards?referrer_id=eq.${id}&select=user_id,amount&order=id.desc&limit=1000`),
+  ]);
+  const friends = new Map();
+  const get = (userId) => {
+    const key = String(userId);
+    if (!friends.has(key)) friends.set(key, { user_id: key, joined_at: null, earned: 0, topups: 0 });
+    return friends.get(key);
+  };
+  for (const row of Array.isArray(refs) ? refs : []) get(row.user_id).joined_at = row.created_at;
+  for (const row of Array.isArray(rewards) ? rewards : []) {
+    const friend = get(row.user_id);
+    friend.earned += Number(row.amount) || 0;
+    friend.topups += 1;
+  }
+  const list = [...friends.values()]
+    .sort((a, b) => b.earned - a.earned || String(b.joined_at || "").localeCompare(String(a.joined_at || "")))
+    .slice(0, limit);
+  if (!list.length) return [];
+
+  const users = await request(`/bot_users?user_id=in.(${list.map((f) => f.user_id).join(",")})&select=user_id,username,first_name&limit=${list.length}`);
+  const names = new Map((Array.isArray(users) ? users : []).map((u) => [String(u.user_id), u]));
+  return list.map((f) => ({
+    ...f,
+    username: names.get(f.user_id)?.username || null,
+    first_name: String(names.get(f.user_id)?.first_name || "").slice(0, 64),
+  }));
+}
+
 // wallet_credit_topup natijasidagi mukofot: { userId, amount, percent, balance, friend } yoki null.
 function referralRewardOf(result) {
   const reward = result?.referral;
@@ -97,5 +131,6 @@ module.exports = {
   parseReferralStart,
   referralLink,
   resolveBotUsername,
+  listReferralFriends,
   referralRewardOf,
 };
