@@ -34,6 +34,7 @@ const TOKEN_OK_SEC = 60;            // token bekor qilinsa shuncha vaqtda kuchga
 const TOKEN_BAD_SEC = 30;
 const USAGE_FLUSH_MS = 30 * 1000;
 const UPSTREAM_TIMEOUT_MS = 6000;
+const INFLIGHT_WAIT_MS = 3000;      // boshqa so'rov boshlagan qidiruvni ko'pi bilan shuncha kutamiz
 const MEM_LIMIT = 20000;
 export const RATE_LIMIT = 60;          // wrangler.jsonc dagi ratelimits.simple.limit bilan bir xil
 const RATE_WINDOW_SEC = 60;
@@ -200,13 +201,13 @@ async function lookup(accountId, zoneId, env, ctx, origin) {
     stale = edge;
   }
 
-  let pending = inflight.get(key);
-  if (!pending) {
-    pending = fetchUpstream(accountId, zoneId, env).finally(() => inflight.delete(key));
-    inflight.set(key, pending);
-  }
-
-  const value = await pending;
+  // Bir xil ID parallel so'ralsa — bitta upstream so'rovi. Lekin qidiruvni
+  // boshlagan so'rov bekor qilinsa (mijoz ulanishni uzsa), uning promise'i hech
+  // qachon tugamaydi va "code had hung" xatosini beradi — shuning uchun kutish
+  // cheklangan, keyin o'zimiz qidiramiz.
+  const shared = inflight.get(key);
+  const value = (shared && (await waitAtMost(shared, Number(env.API_INFLIGHT_WAIT_MS ?? INFLIGHT_WAIT_MS))))
+    || (await startLookup(key, accountId, zoneId, env));
 
   if (value.error) {
     if (stale) {
@@ -223,6 +224,26 @@ async function lookup(accountId, zoneId, env, ctx, origin) {
   waitUntil(ctx, cachePut(cacheKey, entry, keep));
 
   return { ...value, source: "MISS" };
+}
+
+function startLookup(key, accountId, zoneId, env) {
+  const pending = fetchUpstream(accountId, zoneId, env).finally(() => {
+    // Eskirgan qidiruv o'rniga yangisi qo'yilgan bo'lsa, uni o'chirmaymiz.
+    if (inflight.get(key) === pending) inflight.delete(key);
+  });
+  inflight.set(key, pending);
+  return pending;
+}
+
+// Muddat ichida tugamasa — null.
+async function waitAtMost(promise, ms) {
+  let timer;
+  const timeout = new Promise((resolve) => { timer = setTimeout(resolve, ms, null); });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function fetchUpstream(accountId, zoneId, env) {

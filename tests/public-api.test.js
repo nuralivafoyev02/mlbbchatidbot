@@ -112,6 +112,29 @@ test("concurrent identical lookups share one upstream call", async () => {
   assert.equal(calls.lookup, 1);
 });
 
+test("an orphaned in-flight lookup does not hang later requests for the same account", { timeout: 5000 }, async () => {
+  const api = await load();
+  let releaseFirst;
+  const calls = setup({
+    lookup: () => (calls.lookup === 1
+      ? new Promise((resolve) => { releaseFirst = () => resolve(Response.json({ success: true, name: "Late" })); })
+      : Response.json({ success: true, name: "Wader" })),
+  });
+  const env = { ...ENV, API_INFLIGHT_WAIT_MS: 20 };
+
+  // Birinchi so'rovning qidiruvi osilib qoladi (mijoz ulanishni uzgan holat).
+  const orphan = api.handlePublicApi(req("/v1/check?id=5&zone=5"), env);
+  while (!releaseFirst) await new Promise((resolve) => setTimeout(resolve, 1));
+
+  const next = await api.handlePublicApi(req("/v1/check?id=5&zone=5"), env);
+  assert.equal(next.status, 200);
+  assert.equal((await next.json()).nickname, "Wader");
+  assert.equal(calls.lookup, 2);
+
+  releaseFirst();
+  assert.equal((await orphan).status, 200);
+});
+
 test("unknown account is 404 and cached briefly", async () => {
   const api = await load();
   const calls = setup({ lookup: () => new Response("error code: 1101", { status: 500 }) });
