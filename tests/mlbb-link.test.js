@@ -1733,6 +1733,51 @@ test("unbind: a short provider 502 is retried, but never on login or confirm", a
   assert.deepEqual([confirm.calls, confirm.result.reason], [1, "result_unknown"]);
 });
 
+test("unbind: an error without text is journaled in detail, without codes, session or email", async () => {
+  const supabase = createFakeSupabase();
+  const replies = {};
+  const net = installFetch({ supabase, arenaHandler: defaultArenaHandler, resellerHandler: unbindProvider(replies) });
+  try {
+    const app = loadAccountApp({ unbindEnabled: true });
+    const userId = 7700511;
+    const initData = signInitData({ id: userId });
+    supabase.setBalance(userId, 50000);
+    const { requestUnbind } = require("../api/_jebray-reseller.js");
+    const session = "abcdef123456abcdef123456";
+    const fail = (body, headers = {}) => requestUnbind(
+      { step: "confirm", sessionId: session, code: "654321" },
+      { apiKey: "k", fetchImpl: async () => new Response(JSON.stringify(body), { status: 502, headers }) }
+    ).catch((error) => error);
+
+    const e = await fail({
+      success: false, error: "", stage: "moonton_unbind", status_code: 10, code: 654321, session_id: session, sid: session,
+      otp: "654321", note: `kode 654321 own@gmail.com ${session}`, data: { reason: "upstream", session_id: session, list: [1, 2] },
+    }, { "cf-ray": "9abc123def-SIN" });
+    assert.deepEqual([e.reason, e.status], ["result_unknown", 502]);
+    assert.match(e.detail, /matnsiz javob, \d+ ms, ray 9abc123def-SIN: /);
+    assert.match(e.detail, /stage:"moonton_unbind", status_code:10/);
+    assert.match(e.detail, /reason:"upstream"/);
+    assert.doesNotMatch(e.detail, /654321|abcdef123456|own@/);
+
+    assert.match((await fail({ success: false, error: { reason: "game_down" } })).detail, /game_down/);
+    assert.equal((await fail({ success: false, error: "Lagi ada gangguan, coba sebentar lagi." })).detail, "Lagi ada gangguan, coba sebentar lagi.");
+    assert.match((await fail(null)).detail, /: null$/);
+    const cut = await requestUnbind({ step: "confirm", sessionId: session, code: "654321" }, { apiKey: "k", fetchImpl: async () => { throw new Error("reset"); } }).catch((error) => error);
+    assert.deepEqual([cut.reason, /javob kelmadi: network/.test(cut.detail)], ["result_unknown", true]);
+
+    // Jurnalga ham shu tafsilot tushadi.
+    const call = (extra) => callAccount(app, { action: "unbind", initData, email: "own@gmail.com", ...extra });
+    const sealed = (await call({ step: "start" })).body.session;
+    replies.confirm = { status: 502, body: { success: false, stage: "moonton_unbind", session_id: "sess_unbind123", otp: "654321" } };
+    assert.equal((await call({ step: "confirm", session: sealed, code: "654321", platform: "Google" })).body.error, "result_unknown");
+    const row = supabase.serviceEvents.find((x) => x.step === "confirm");
+    assert.match(row.provider_message, /stage:"moonton_unbind"/);
+    assert.doesNotMatch(row.provider_message, /654321|sess_unbind123/);
+  } finally {
+    net.restore();
+  }
+});
+
 test("unbind: bot command, menu button and admin pause", async () => {
   const supabase = createFakeSupabase();
   const net = installFetch({ supabase, arenaHandler: defaultArenaHandler });

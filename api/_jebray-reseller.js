@@ -406,6 +406,36 @@ async function requestUnbind(input, options = {}) {
   }
 }
 
+// Jurnal uchun: kod (4+ raqam), sessiya/kalit kabi uzun belgilar va email yashiriladi.
+const HIDDEN_KEY_RE = /otp|session|token|secret|pass|cookie|auth|key|email|name/i;
+
+function maskSecrets(value) {
+  return String(value)
+    .replace(/[^\s@"'<>]+@[^\s@"'<>]+/g, "***@***")
+    .replace(/[A-Za-z0-9._~:+/=-]{16,}/g, "***")
+    .replace(/\d{4,}/g, "***");
+}
+
+function summarizePayload(value, depth = 0) {
+  if (typeof value === "string") return JSON.stringify(maskSecrets(value.slice(0, 300)).slice(0, 80));
+  if (typeof value === "number") return maskSecrets(value);
+  if (value === null || typeof value !== "object") return String(value);
+  if (Array.isArray(value)) return `[${value.length}]`;
+  if (depth > 1) return "{…}";
+  return `{${Object.entries(value).slice(0, 12)
+    .map(([key, item]) => `${maskSecrets(key).slice(0, 30)}:${HIDDEN_KEY_RE.test(key) ? "***" : summarizePayload(item, depth + 1)}`)
+    .join(", ")}}`;
+}
+
+// Provayder xato matnini yuborsa — o'sha; yubormasa — javobning qisqa tafsiloti.
+// Vaqt va cf-ray Jebray'ga murojaatda so'rovni o'z logidan topishi uchun.
+function unbindErrorDetail(response, payload, elapsedMs) {
+  const text = [payload?.error, payload?.message].find((item) => typeof item === "string" && item.trim());
+  if (text) return maskSecrets(text).slice(0, 160);
+  const ray = String(response.headers?.get?.("cf-ray") || "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 40);
+  return `matnsiz javob, ${elapsedMs} ms${ray ? `, ray ${ray}` : ""}: ${summarizePayload(payload)}`.slice(0, 300);
+}
+
 async function requestUnbindOnce(input, options = {}) {
   const parsed = validateUnbindInput(input);
   const { step } = parsed;
@@ -433,6 +463,7 @@ async function requestUnbindOnce(input, options = {}) {
   const fetchImpl = options.fetchImpl || ((...args) => fetch(...args));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const startedAt = Date.now();
   let response;
   let responseText;
   try {
@@ -444,8 +475,8 @@ async function requestUnbindOnce(input, options = {}) {
     });
     responseText = await response.text();
   } catch (error) {
-    if (step === "confirm") throw new JebrayResellerError("result_unknown");
-    throw new JebrayResellerError(error?.name === "AbortError" ? "timeout" : "network");
+    const kind = error?.name === "AbortError" ? "timeout" : "network";
+    throw new JebrayResellerError(step === "confirm" ? "result_unknown" : kind, null, null, `javob kelmadi: ${kind}, ${Date.now() - startedAt} ms`);
   } finally {
     clearTimeout(timer);
   }
@@ -460,7 +491,7 @@ async function requestUnbindOnce(input, options = {}) {
       step === "confirm" ? "result_unknown" : "service_unavailable",
       response.status,
       null,
-      `non-JSON: ${page || "(empty)"}`.slice(0, 160)
+      `non-JSON: ${maskSecrets(page) || "(empty)"}`.slice(0, 160)
     );
   }
 
@@ -469,19 +500,23 @@ async function requestUnbindOnce(input, options = {}) {
       classifyUnbindError(response.status, payload, step),
       response.status,
       Number.isInteger(payload?.remaining) && payload.remaining >= 0 ? payload.remaining : null,
-      String(payload?.error || payload?.message || "").slice(0, 160)
+      unbindErrorDetail(response, payload, Date.now() - startedAt)
     );
   }
 
   const result = { ok: true, step };
   if (step === "start") {
     const sessionId = String(payload.session_id || "").trim();
-    if (!SESSION_RE.test(sessionId)) throw new JebrayResellerError("service_unavailable", response.status);
+    if (!SESSION_RE.test(sessionId)) {
+      throw new JebrayResellerError("service_unavailable", response.status, null, unbindErrorDetail(response, payload, Date.now() - startedAt));
+    }
     result.sessionId = sessionId;
   }
   if (step === "login") {
     // Ro'yxat umuman kelmasa — "platforma yo'q" deb emas, nosozlik deb olinadi.
-    if (!Array.isArray(payload.platforms)) throw new JebrayResellerError("service_unavailable", response.status);
+    if (!Array.isArray(payload.platforms)) {
+      throw new JebrayResellerError("service_unavailable", response.status, null, unbindErrorDetail(response, payload, Date.now() - startedAt));
+    }
     result.platforms = normalizePlatforms(payload.platforms);
   }
   if (step === "send_code") result.platform = String(payload.platform || "").trim().slice(0, 40) || null;
