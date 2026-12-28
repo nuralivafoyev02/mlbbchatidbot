@@ -40,6 +40,8 @@ test("tg-shell: snow mode is injected on every mini app, togglable, non-blocking
   assert.match(html, /\.snow-canvas \{[^}]*pointer-events: none/);
   assert.match(html, /window\.mlbbSnow = /);
   assert.match(html, /"mlbb_snow"/);
+  // Kartalarda qor uyumi yig'ilmaydi (2026-12-28 da butunlay olib tashlangan).
+  assert.doesNotMatch(html, /snow-cap|capSvg|data-snow-cap/);
   // Yashirin / yig'ilganda to'xtaydi.
   assert.match(html, /visibilitychange/);
   assert.match(html, /"deactivated"/);

@@ -1,16 +1,11 @@
 // ---------------------------------------------------------------------------
 // Qorli rejim — barcha Mini App'lar uchun (api/_tg-shell.js orqali qo'shiladi).
 //
-// Ikki qism:
-//   1. Yog'ayotgan qor — bitta <canvas>, sahifaning ENG USTIDA (z-index 2000),
-//      pointer-events: none — bosish/scroll'ga xalaqit bermaydi.
-//      Nega eng ustida: kartalarda backdrop-filter (blur) bor. Canvas ular
-//      ostida bo'lsa, har kadrda har bir kartaning blur'i qayta hisoblanadi —
-//      telefon qiziydi. Ustida bo'lsa blur bir marta chiziladi.
-//   2. Qor uyumlari — kartalar, pastki app-bar (.nav, .dock-side) va header'dagi
-//      balans tugmasi (.bal-btn) tepasiga statik SVG (bir marta chiziladi,
-//      animatsiya yo'q → GPU/CPU sarfi ~0). overflow: hidden kartalarda kesish
-//      clip-path'ga o'tkaziladi, uyum chegaradan tashqariga chiqib turadi.
+// Yog'ayotgan qor — bitta <canvas>, sahifaning ENG USTIDA (z-index 2000),
+// pointer-events: none — bosish/scroll'ga xalaqit bermaydi.
+// Nega eng ustida: kartalarda backdrop-filter (blur) bor. Canvas ular ostida
+// bo'lsa, har kadrda har bir kartaning blur'i qayta hisoblanadi — telefon
+// qiziydi. Ustida bo'lsa blur bir marta chiziladi.
 //
 // Telefon qizimasligi uchun:
 //   • parchalar oldindan offscreen canvas'ga chizilgan sprite (har kadrda
@@ -28,26 +23,7 @@
 // App'lar uchun umumiy. Default — yoqilgan (OS'da "harakatni kamaytirish"
 // yoqilgan bo'lsa — o'chiq, user o'zi yoqishi mumkin).
 // API: window.mlbbSnow.isOn() / .set(bool) — Sozlamalar sahifasi chaqiradi.
-//
-// Qaysi elementlarga uyum qo'yiladi — <html data-snow-caps="..."> bilan
-// o'zgartirish mumkin, bo'lmasa DEFAULT_CAP_SELECTOR.
 // ---------------------------------------------------------------------------
-
-const DEFAULT_CAP_SELECTOR = [
-  ".hero",
-  ".list-card",
-  ".theme-seg",
-  ".card",
-  ".hero-card",
-  ".stat-card",
-  ".set-group",
-  ".settings-group",
-  ".login-card",
-  ".paybox",
-  ".bal-btn",
-  ".nav",
-  ".dock-side",
-].join(",");
 
 function buildSnowCss() {
   return `
@@ -61,45 +37,6 @@ function buildSnowCss() {
       contain: strict
     }
 
-    .snow-cap {
-      position: absolute;
-      z-index: 3;
-      pointer-events: none;
-      transform-origin: 50% 100%
-    }
-
-    .snow-cap svg {
-      display: block;
-      width: 100%;
-      height: 100%;
-      overflow: visible
-    }
-
-    .snow-cap.grow {
-      animation: snowCapIn 1.6s cubic-bezier(.2, .8, .3, 1) both
-    }
-
-    @keyframes snowCapIn {
-      from { transform: scaleY(0); opacity: 0 }
-      to { transform: none; opacity: 1 }
-    }
-
-    /* Tab/bo'lim almashganda yangi kartalarga uyum birdan "sakrab" chiqmasin —
-       kartaning o'zi bilan birga yumshoq paydo bo'ladi. */
-    .snow-cap.soft {
-      animation: snowCapSoft .7s cubic-bezier(.2, .8, .3, 1) both
-    }
-
-    @keyframes snowCapSoft {
-      from { transform: translateY(-3px) scaleY(.55); opacity: 0 }
-      to { transform: none; opacity: 1 }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .snow-cap.grow, .snow-cap.soft { animation: none }
-    }
-
-    html.snow-off .snow-cap,
     html.snow-off .snow-canvas {
       display: none
     }`;
@@ -112,8 +49,6 @@ function buildSnowScript(page = "service") {
   return `
     (function () {
       var KEY = "mlbb_snow";
-      var CAP_SELECTOR = ${JSON.stringify(DEFAULT_CAP_SELECTOR)};
-      var MAX_CAPS = 40;
       var root = document.documentElement;
       var tg = window.Telegram && window.Telegram.WebApp;
 
@@ -342,7 +277,7 @@ function buildSnowScript(page = "service") {
       });
       wake();
 
-      // Batareya kam va zaryadlanmayapti — yog'ishni to'xtatamiz (uyumlar qoladi).
+      // Batareya kam va zaryadlanmayapti — yog'ishni to'xtatamiz.
       try {
         if (navigator.getBattery) {
           navigator.getBattery().then(function (b) {
@@ -357,149 +292,11 @@ function buildSnowScript(page = "service") {
         }
       } catch (e) { /* noop */ }
 
-      // ------------------------------------------------ qor uyumlari
-      var capCount = 0;
-      var growUntil = 0;
-      var scanTimer = 0;
-
-      function rand(a, b) { return a + Math.random() * (b - a); }
-
-      // Tasodifiy, chetlari ingichkalashgan qor uyumi (statik SVG).
-      // Tabiiy qor uyumi: chetlarda nolgacha ingichkalashadi, o'rtada bir
-      // nechta tasodifiy "do'nglik", pastida kartaga yopishgan tomchilar.
-      // Statik SVG — bir marta chiziladi.
-      function capSvg(w, h) {
-        var base = h - 4;
-        var mounds = [];
-        var n = Math.max(1, Math.round(w / 85));
-        for (var m = 0; m < n; m++) {
-          mounds.push({
-            c: (m + 0.5 + rand(-0.3, 0.3)) / n * w,
-            s: w / n * rand(0.32, 0.5),
-            a: h * rand(0.28, 0.5)
-          });
-        }
-        var minThick = h * 0.22;
-        var step = Math.max(2, w / 90);
-        var top = [];
-        for (var x = 0; x <= w + 0.01; x += step) {
-          var t = Math.min(1, Math.max(0, x / w));
-          var env = Math.pow(Math.sin(Math.PI * t), 0.6);
-          var bump = 0;
-          for (var k = 0; k < mounds.length; k++) {
-            var dx = (x - mounds[k].c) / mounds[k].s;
-            bump += mounds[k].a * Math.exp(-dx * dx);
-          }
-          top.push(x.toFixed(1) + "," + (base - Math.min(base - 1, (minThick + bump) * env)).toFixed(1));
-        }
-        var d = "M0," + base + " L" + top.join(" L");
-        // Pastki chet — o'ngdan chapga, tasodifiy tomchilar bilan.
-        var drips = [];
-        var dn = w < 150 ? 1 : Math.round(w / 120);
-        for (var j = 0; j < dn; j++) drips.push(rand(w * 0.12, w * 0.88));
-        drips.sort(function (p, q) { return q - p; });
-        d += " L" + w.toFixed(1) + "," + base;
-        for (var i = 0; i < drips.length; i++) {
-          var cx = drips[i];
-          var dw = Math.max(1.4, h * rand(0.09, 0.14));
-          var dl = h * rand(0.1, 0.22);
-          d += " L" + (cx + dw).toFixed(1) + "," + base +
-            " C" + (cx + dw * 0.5).toFixed(1) + "," + (base + dl * 1.5).toFixed(1) + " " +
-            (cx - dw * 0.5).toFixed(1) + "," + (base + dl * 1.5).toFixed(1) + " " + (cx - dw).toFixed(1) + "," + base;
-        }
-        d += " Z";
-        var id = "sg" + Math.random().toString(36).slice(2, 8);
-        return '<svg viewBox="0 0 ' + w.toFixed(1) + " " + h + '" preserveAspectRatio="none" aria-hidden="true">' +
-          '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1">' +
-          '<stop offset="0" style="stop-color:var(--snow-top,#ffffff)"/><stop offset=".65" style="stop-color:var(--snow-mid,#f1f6ff)"/><stop offset="1" style="stop-color:var(--snow-low,#c5d6ff)"/></linearGradient></defs>' +
-          '<path d="' + d + '" style="fill:var(--snow-shade,rgba(15,23,60,.35))" transform="translate(0,1.8)"/>' +
-          '<path d="' + d + '" fill="url(#' + id + ')"/>' +
-          "</svg>";
-      }
-
-      function addCap(el) {
-        if (el.tagName === "DETAILS") return false;
-        var w = el.offsetWidth;
-        if (w < 56) return false;
-        var cs = getComputedStyle(el);
-        var ov = cs.overflowY === "visible" && cs.overflowX === "visible" ? "visible" :
-          (cs.overflowY === "auto" || cs.overflowY === "scroll" || cs.overflowX === "auto" || cs.overflowX === "scroll") ? "scroll" : "hidden";
-        if (ov === "scroll") return false;
-        if (cs.position === "static") el.style.position = "relative";
-
-        var radius = parseFloat(cs.borderTopLeftRadius) || 0;
-        var h = Math.round(Math.max(12, Math.min(20, w / 16)));
-        // Yumaloq burchak boshlanadigan joyda uyum tugaydi — uchi havoda osilmaydi.
-        var inset = Math.max(4, Math.min(radius * 0.75, w * 0.2));
-        var capW = w - inset * 2;
-        // Uyum pastki chizig'i karta chegarasidan 2px pastda yotadi.
-        var topPx = -(h - 4 - 2);
-
-        if (ov === "hidden") {
-          // overflow: hidden uyumni kesib qo'yardi. Kesishni clip-path'ga
-          // o'tkazamiz: pastki burchaklar avvalgidek yumaloq kesiladi, tepada
-          // esa uyum uchun joy qoladi. Soya bo'lsa (clip-path uni kesadi) —
-          // uyumni ichkariga joylaymiz.
-          if (cs.boxShadow && cs.boxShadow !== "none") {
-            topPx = 0;
-          } else {
-            el.style.overflow = "visible";
-            el.style.clipPath = "inset(-" + (h + 4) + "px 0 0 0 round 0 0 " +
-              cs.borderBottomRightRadius + " " + cs.borderBottomLeftRadius + ")";
-          }
-        }
-
-        var cap = document.createElement("span");
-        cap.className = "snow-cap" + (performance.now() < growUntil ? " grow" : " soft");
-        cap.style.cssText = "left:" + inset + "px;right:" + inset + "px;top:" + topPx + "px;height:" + h + "px";
-        cap.innerHTML = capSvg(capW, h);
-        el.insertBefore(cap, el.firstChild);
-        el.setAttribute("data-snow-cap", "");
-        return true;
-      }
-
-      function scanCaps() {
-        scanTimer = 0;
-        if (!enabled || !document.body) return;
-        var sel = root.getAttribute("data-snow-caps") || CAP_SELECTOR;
-        var list;
-        try { list = document.querySelectorAll(sel); } catch (e) { return; }
-        capCount = document.querySelectorAll(".snow-cap").length;
-        for (var i = 0; i < list.length && capCount < MAX_CAPS; i++) {
-          var el = list[i];
-          if (el.hasAttribute("data-snow-cap") && el.querySelector(":scope > .snow-cap")) continue;
-          if (el.classList.contains("skeleton") || el.closest(".skeleton")) continue;
-          var parent = el.parentElement && el.parentElement.closest("[data-snow-cap]");
-          if (parent) continue;
-          if (addCap(el)) capCount++;
-        }
-      }
-
-      // Qisqa kechikish: render tugashini kutadi, lekin karta bilan deyarli bir
-      // vaqtda (uyum keyinroq alohida paydo bo'lib qolmaydi).
-      function scheduleScan() {
-        if (scanTimer || !enabled) return;
-        scanTimer = setTimeout(scanCaps, 60);
-      }
-
-      function startCaps() {
-        if (!document.body) return;
-        if (!window.__snowObserver && window.MutationObserver) {
-          window.__snowObserver = new MutationObserver(scheduleScan);
-          window.__snowObserver.observe(document.body, {
-            childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"]
-          });
-        }
-        scheduleScan();
-      }
-
       // ------------------------------------------------ boshqaruv
       function apply() {
         root.classList.toggle("snow-off", !enabled);
         if (enabled) {
-          growUntil = performance.now() + 5000;
           start();
-          startCaps();
         } else {
           stop(true);
         }
@@ -520,7 +317,6 @@ function buildSnowScript(page = "service") {
 }
 
 module.exports = {
-  DEFAULT_CAP_SELECTOR,
   SNOW_PAGES,
   buildSnowCss,
   buildSnowScript,

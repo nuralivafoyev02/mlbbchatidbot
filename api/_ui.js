@@ -59,11 +59,7 @@ const DARK_TOKENS = `
       --backdrop: rgba(4, 6, 10, .6);
       --toast-bg: rgba(238, 240, 243, .94);
       --toast-text: #0f1115;
-      --cel-bg: radial-gradient(circle at 50% 38%, rgba(34, 160, 90, .3), rgba(10, 12, 16, .95) 62%);
-      --snow-top: #ffffff;
-      --snow-mid: #f1f6ff;
-      --snow-low: #c5d6ff;
-      --snow-shade: rgba(15, 23, 60, .35);`;
+      --cel-bg: radial-gradient(circle at 50% 38%, rgba(34, 160, 90, .3), rgba(10, 12, 16, .95) 62%);`;
 
 const LIGHT_TOKENS = `
       color-scheme: light;
@@ -101,11 +97,7 @@ const LIGHT_TOKENS = `
       --backdrop: rgba(8, 10, 16, .42);
       --toast-bg: rgba(15, 17, 21, .9);
       --toast-text: #ffffff;
-      --cel-bg: radial-gradient(circle at 50% 38%, rgba(34, 160, 90, .24), rgba(241, 242, 246, .97) 62%);
-      --snow-top: #ffffff;
-      --snow-mid: #dfeaff;
-      --snow-low: #8fb0ee;
-      --snow-shade: rgba(60, 95, 175, .42);`;
+      --cel-bg: radial-gradient(circle at 50% 38%, rgba(34, 160, 90, .24), rgba(241, 242, 246, .97) 62%);`;
 
 function buildUiCss() {
   return `
@@ -257,9 +249,8 @@ function buildUiCss() {
     .set-ico { width: 30px; height: 30px; border-radius: 9px; font-size: 15px; background: var(--accent-soft); color: var(--accent); }
     .set-row { padding: 11px 12px; }
     .set-sub { font-size: 11.5px; }
-    .set-group > .set-row:first-child, .set-group > .snow-cap + .set-row { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
+    .set-group > .set-row:first-child { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
     .set-group > .set-row:last-child { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); }
-    .set-group > .snow-cap + .set-row { border-top: 0; }
     .acc-actions .btn { margin-top: 0; height: 40px; }
     button.set-row:active, label.set-row:active { background: var(--fill); }
     .soon-badge { font-size: 10px; font-weight: 700; letter-spacing: .03em; border: 0; border-radius: 99px; color: var(--accent); background: var(--accent-soft); }
