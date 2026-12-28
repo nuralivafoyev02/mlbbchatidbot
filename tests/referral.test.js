@@ -234,3 +234,28 @@ test("reward message and admin journal", () => {
   const entry = describeAdminAction("referral_save", { body: {}, data: { config: { enabled: true, percent: 10, minTopup: 50000, welcomePercent: 5 } } });
   assert.match(entry.text, /10%.*50 000 so'm/s);
 });
+
+test("main group is told who invited whom and what both sides got", async () => {
+  const { createShopNotifier } = require("../api/_shop-notify.js");
+  const reward = referral.referralRewardOf({ referral: { referrer_id: 1, amount: 5000, percent: 10, balance: 987654 } });
+  const sent = [];
+  const make = (requestFn) => createShopNotifier({
+    botToken: "1:t",
+    env: { MAIN_GROUP_ID: "-100777" },
+    requestFn,
+    fetchFn: async (url, options) => { sent.push(JSON.parse(options.body)); return new Response('{"ok":true}', { status: 200 }); },
+  });
+  const credit = { user_id: 11, amount: 50000, bonus: 5000, bonus_percent: 10 };
+
+  await make(async () => [{ user_id: 1, username: "ali" }, { user_id: 11, first_name: "<Vali>" }]).notifyMainGroupReferral(reward, credit);
+  assert.equal(String(sent[0].chat_id), "-100777");
+  assert.match(sent[0].text, /#referal/);
+  assert.match(sent[0].text, /@ali taklif qilgan .*&lt;Vali&gt;<\/a> balansini <b>50 000/);
+  assert.equal(sent[0].text.match(/\+5 000 so'm<\/b> \(10%\)/g).length, 2);
+  assert.doesNotMatch(sent[0].text, /987/, "balans qoldig'i guruhga chiqmaydi");
+  assert.match(JSON.stringify(sent[0].reply_markup), /user\?id=1"/);
+
+  // Keyingi to'ldirish (do'stga bonus yo'q), ismlarni olib bo'lmasa ham xabar ketadi.
+  await make(async () => { throw new Error("db"); }).notifyMainGroupReferral(reward, { user_id: 11, amount: 60000 });
+  assert.equal(sent[1].text.match(/➕|\+\d/g).filter((x) => x.startsWith("+")).length, 1);
+});

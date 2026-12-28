@@ -1457,7 +1457,9 @@ async function notifyWalletUser(userId, text) {
 
 async function notifyReferralReward(result) {
   const reward = referral.referralRewardOf(result);
-  if (reward) await notifyWalletUser(reward.userId, buildReferralRewardText(reward));
+  if (!reward) return;
+  await notifyWalletUser(reward.userId, buildReferralRewardText(reward));
+  await createShopNotifier({ botToken: TELEGRAM_BOT_TOKEN, requestFn: supabaseRequest }).notifyMainGroupReferral(reward, result);
 }
 
 // Asosiy guruhga "X balansini N so'mga to'ldirdi" (best effort).

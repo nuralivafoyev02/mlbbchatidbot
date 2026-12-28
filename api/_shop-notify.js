@@ -140,6 +140,23 @@ function buildMainGroupTopupText(user, amount) {
   ].join("\n");
 }
 
+// Asosiy guruhga — referal bonusi: kim kimni taklif qilgan va kimga qancha
+// tushgani. bonus — do'stning shu to'ldirishdagi bonusi (topupBonusOf) yoki null.
+function buildMainGroupReferralText(referrer, friend, { amount, reward, bonus = null }) {
+  const mention = (user) => user.username
+    ? `@${escapeHtml(user.username)}`
+    : `<a href="tg://user?id=${escapeHtml(user.id)}">${escapeHtml(user.first_name || "Foydalanuvchi")}</a>`;
+  const line = (user, item) =>
+    `➕ ${mention(user)}: <b>+${escapeHtml(formatSom(item.amount))}</b>${item.percent ? ` (${escapeHtml(String(item.percent))}%)` : ""}`;
+  return [
+    "#balans #referal",
+    `🎁 ${mention(referrer)} taklif qilgan ${mention(friend)} balansini <b>${escapeHtml(formatSom(amount))}</b>ga to'ldirdi.`,
+    "",
+    line(referrer, reward),
+    bonus ? line(friend, bonus) : "",
+  ].filter((row, i) => row || i === 2).join("\n");
+}
+
 // "ab***@gmail.com" — guruh va tarix uchun (to'liq email faqat egasiga).
 function maskEmail(email) {
   const [local, domain] = String(email || "").split("@");
@@ -487,7 +504,26 @@ function createShopNotifier({ botToken, requestFn, fetchFn = fetch, env = proces
     }
   }
 
+  // Referal bonusi berildi. credit — { user_id, amount, bonus, bonus_percent },
+  // reward — referralRewardOf(). Tugma taklif qilgan odam profilini ochadi.
+  async function notifyMainGroupReferral(reward, credit) {
+    if (!botToken || !config.mainGroupId) return false;
+    const friendId = String(credit.user_id);
+    let rows = null;
+    try {
+      rows = await requestFn(`/bot_users?user_id=in.(${encodeURIComponent(reward.userId)},${encodeURIComponent(friendId)})&select=user_id,username,first_name`);
+    } catch (error) {
+      console.error("[REFERRAL_GROUP_USERS]", error?.message);
+    }
+    const who = (id) => ({ ...(Array.isArray(rows) ? rows : []).find((row) => String(row.user_id) === id), id });
+    return notifyMainGroup(
+      buildMainGroupReferralText(who(reward.userId), who(friendId), { amount: credit.amount, reward, bonus: topupBonusOf(credit) }),
+      reward.userId
+    );
+  }
+
   return {
+    notifyMainGroupReferral,
     supportUsername: config.supportUsername,
     notify,
     notifyDeveloper,
@@ -508,6 +544,7 @@ module.exports = {
   buildMainGroupDeviceLogoutText,
   buildMainGroupAdminCreditText,
   buildMainGroupTopupText,
+  buildMainGroupReferralText,
   buildTopupCreditedText,
   topupBonusOf,
   buildReferralRewardText,

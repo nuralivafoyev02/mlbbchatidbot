@@ -1544,7 +1544,7 @@ async function handleTopupCheck(res, { config, user, body }) {
 
   if (result.credited) {
     await notifyTopupCredited(config, user, result.topup, result.balance, topupBonusOf(result));
-    await notifyReferralReward(config, result);
+    await notifyReferralReward(config, { ...result, user_id: user.id, amount: result.topup.paid_amount || result.topup.pay_amount });
   }
   delete result.referral;
   return json(res, result.ok ? 200 : result.error === "not_found" ? 404 : 502, result);
@@ -1612,7 +1612,7 @@ async function notifyTopupCredited(config, user, topup, balance, bonus = null) {
   await notifyMainGroupTopup(config, user, topup.paid_amount || topup.pay_amount);
 }
 
-// Taklif qilgan odamga referal bonusi haqida xabar (best effort).
+// Taklif qilgan odamga va asosiy guruhga referal bonusi haqida xabar (best effort).
 async function notifyReferralReward(config, result) {
   const reward = referral.referralRewardOf(result);
   if (!reward || !config.botToken) return;
@@ -1629,6 +1629,7 @@ async function notifyReferralReward(config, result) {
   } catch (error) {
     console.error("[REFERRAL_NOTIFY]", error?.message);
   }
+  await createShopNotifier({ botToken: config.botToken, requestFn: storeRequest(config) }).notifyMainGroupReferral(reward, result);
 }
 
 // Kabinet → Sozlamalar → Referal: havola, qoidalar va natijalar.
