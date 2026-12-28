@@ -169,6 +169,7 @@ const arena = require("./_mlbb-arena.js");
 const quotaLog = require("./_quota-log.js");
 const limitPrices = require("./_limit-prices.js");
 const redeemLib = require("./_redeem.js");
+const referralLib = require("./_referral.js");
 const jebrayReseller = require("./_jebray-reseller.js");
 const tgButtons = require("./_tg-buttons.js");
 const { withCabinetLaunchTokens } = require("./_cabinet-launch.js");
@@ -835,6 +836,11 @@ async function handleMessage(message, updateMeta = {}) {
   }
 
   if (!isGroupChat(message.chat)) {
+    // Referal havolasi a'zolik tekshiruvidan OLDIN bog'lanadi: yangi odam
+    // kanalga a'zo bo'lguncha /start parametri yo'qolib ketadi.
+    const referrerId = referralLib.parseReferralStart(text);
+    if (referrerId) await bindReferral(chatId, user, referrerId);
+
     const isAllowed = await enforceMandatoryMembership(chatId, user, { ctx });
     if (!isAllowed) return;
   }
@@ -1210,6 +1216,11 @@ async function handleMessage(message, updateMeta = {}) {
     }
 
     await detectAndReply(chatId, input, user, { ctx });
+    return;
+  }
+
+  if (isCommand(text, "referral")) {
+    await handleReferralCommand(chatId, user);
     return;
   }
 
@@ -4196,6 +4207,61 @@ function buildRedeemSuccessText(result, lang) {
   return lines.join("\n");
 }
 
+// "/start ref_<id>": yangi foydalanuvchini taklif qilganga bog'laydi
+// (qoidalar — supabase/036 referral_bind). Xato botni to'xtatmaydi.
+async function bindReferral(chatId, user, referrerId) {
+  if (!isSupabaseConfigured() || !user?.id || user.is_bot) return;
+  try {
+    const bound = await supabaseRpc("referral_bind", {
+      p_user_id: toPgBigint(user.id),
+      p_referrer_id: toPgBigint(referrerId),
+    });
+    if (bound?.ok !== true) return;
+
+    const [config, storedLang] = await Promise.all([
+      referralLib.loadReferralConfig(supabaseRequest),
+      loadUserLangFromSupabase(referrerId),
+    ]);
+    if (config.welcomePercent > 0) {
+      await safeSendMessage(chatId, t("referral_welcome", getUserLang(user.id), { percent: config.welcomePercent }), null);
+    }
+    if (config.percent > 0) {
+      const lang = storedLang || DEFAULT_LANG;
+      await safeSendMessage(referrerId, t("referral_joined", lang, {
+        percent: config.percent,
+        min: formatShopSom(config.minTopup, lang),
+      }), null);
+    }
+  } catch (error) {
+    console.error("[REFERRAL_BIND_ERROR]", error.message);
+  }
+}
+
+async function handleReferralCommand(chatId, user) {
+  const lang = getUserLang(user.id);
+  const link = referralLib.referralLink(TELEGRAM_BOT_USERNAME, user.id);
+  let info = null;
+  try {
+    info = await supabaseRpc("referral_info", { p_user_id: toPgBigint(user.id) });
+  } catch (error) {
+    console.error("[REFERRAL_INFO_ERROR]", error.message);
+  }
+  if (!info || !link || info.enabled === false) {
+    await sendMessage(chatId, t("referral_unavailable", lang), mainKeyboard(user));
+    return;
+  }
+  const config = referralLib.normalizeReferralConfig(info);
+  const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t("referral_share_text", lang, { percent: config.welcomePercent }))}`;
+  await sendMessage(chatId, t("referral_info", lang, {
+    percent: config.percent,
+    min: formatShopSom(config.minTopup, lang),
+    welcome: config.welcomePercent > 0 ? t("referral_info_welcome", lang, { percent: config.welcomePercent }) : "",
+    link,
+    invited: Number(info.invited) || 0,
+    earned: formatShopSom(Number(info.earned) || 0, lang),
+  }), { inline_keyboard: [[{ text: t("referral_share_btn", lang), url: shareUrl, style: "success" }]] });
+}
+
 async function handleRedeemCommand(chatId, user, input) {
   const lang = getUserLang(user.id);
   const code = redeemLib.normalizeRedeemCode(input);
@@ -6209,6 +6275,7 @@ function getCommandsText(user = {}) {
     t("cmd_full_info", lang),
     t("cmd_reset_pw", lang),
     t("cmd_redeem", lang),
+    t("cmd_referral", lang),
     t("cmd_feedback", lang),
     t("cmd_language", lang),
   ];
@@ -6251,6 +6318,7 @@ function buildBotCommands(lang) {
     { command: "fullinfo", description: "Akkaunt to\u02BBliq malumotini chiqarish🤓" },
     { command: "resetpw", description: "Parolni tiklash🤓" },
     { command: "redeem", description: "Promo kodni ishlatish🎁" },
+    { command: "referral", description: "Do'stlarni taklif qilish🎁" },
     { command: "language", description: "Til almashtirish🤓" },
     { command: "feedback", description: "Fikr izoh yozish🌐" },
     { command: "help", description: "Foydalanish yo\u02BBriqnomasi🤓" },
@@ -6408,6 +6476,7 @@ const COMMAND_DESCRIPTIONS = Object.freeze({
     fullinfo: "Полная информация об аккаунте🤓",
     resetpw: "Восстановить пароль🤓",
     redeem: "Активировать промокод🎁",
+    referral: "Пригласить друзей🎁",
     language: "Сменить язык🤓",
     feedback: "Написать отзыв🌐",
     device_logout: "Выйти со всех устройств",
@@ -6421,6 +6490,7 @@ const COMMAND_DESCRIPTIONS = Object.freeze({
     fullinfo: "Full account info🤓",
     resetpw: "Reset password🤓",
     redeem: "Redeem a promo code🎁",
+    referral: "Invite friends🎁",
     language: "Change language🤓",
     feedback: "Send feedback🌐",
     device_logout: "Log out of all devices",

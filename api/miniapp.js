@@ -13,7 +13,8 @@ const adminAuth = require("./_admin-auth.js");
 const { injectTelegramShell } = require("./_tg-shell.js");
 const adminAudit = require("./_admin-audit.js");
 const { verifyTelegramInitData } = require("./_mlbb-arena.js");
-const { createShopNotifier, buildMainGroupTopupText, buildTopupCreditedText, topupBonusOf } = require("./_shop-notify.js");
+const { createShopNotifier, buildMainGroupTopupText, buildTopupCreditedText, topupBonusOf, buildReferralRewardText } = require("./_shop-notify.js");
+const referral = require("./_referral.js");
 
 // ---------------------------------------------------------------------------
 // Config (same pattern as api/admin.js)
@@ -193,6 +194,10 @@ async function routeAction(action, req, res, body) {
       return handleShopDnPackSave(req, res, body);
     case "shop_dn_pack_delete":
       return handleShopDnPackDelete(req, res, body);
+    case "referral_get":
+      return handleReferralGet(req, res);
+    case "referral_save":
+      return handleReferralSave(req, res, body);
     case "redeem_list":
       return handleRedeemList(req, res, body);
     case "redeem_create":
@@ -1450,6 +1455,11 @@ async function notifyWalletUser(userId, text) {
   }
 }
 
+async function notifyReferralReward(result) {
+  const reward = referral.referralRewardOf(result);
+  if (reward) await notifyWalletUser(reward.userId, buildReferralRewardText(reward));
+}
+
 // Asosiy guruhga "X balansini N so'mga to'ldirdi" (best effort).
 async function notifyMainGroupTopup(userId, amount) {
   if (!TELEGRAM_BOT_TOKEN || !/^\d{1,20}$/.test(String(userId))) return;
@@ -1477,6 +1487,7 @@ async function handleWalletOverview(req, res) {
     for (const item of synced) {
       await notifyWalletUser(item.user_id, buildTopupCreditedText(item.amount, item.balance, topupBonusOf(item)));
       await notifyMainGroupTopup(item.user_id, item.amount);
+      await notifyReferralReward(item);
     }
     const [config, pending, recent, orders] = await Promise.all([
       wallet.getConfig(),
@@ -1774,6 +1785,7 @@ async function handleWalletTopupConfirm(req, res, body) {
     if (result.status === "credited") {
       await notifyWalletUser(result.user_id, buildTopupCreditedText(result.amount, result.balance, topupBonusOf(result)));
       await notifyMainGroupTopup(result.user_id, result.amount);
+      await notifyReferralReward(result);
     }
     return json(res, 200, { ok: true, data: { status: result.status, balance: result.balance ?? null, user_id: result.user_id ? String(result.user_id) : null, amount: result.amount ?? null } });
   } catch (e) {
@@ -1882,6 +1894,46 @@ function redeemErrorResponse(res, error) {
 }
 
 // 032 migratsiyasi ishlatilmagan bo'lsa — panelda aniq xabar.
+// ---------------------------------------------------------------------------
+// Do'kon → Referal (supabase/036_referrals.sql, api/_referral.js)
+// ---------------------------------------------------------------------------
+const REFERRAL_ERROR_TEXTS = {
+  percent_invalid: "Foiz 0 dan 50 gacha butun son bo'lishi kerak",
+  min_topup_invalid: "Eng kam summa 0 dan 100 000 000 so'mgacha bo'lishi kerak",
+};
+
+function referralFailure(res, label, e) {
+  console.error(`[REFERRAL_${label}]`, e.message);
+  if (/referral|PGRST20|42P01/.test(String(e.message))) {
+    return json(res, 503, { ok: false, error: "referral_unavailable", message: "Supabase'da 036_referrals.sql ni ishga tushiring" });
+  }
+  return json(res, 500, { ok: false, error: "referral_failed", message: "Server xatosi" });
+}
+
+async function handleReferralGet(req, res) {
+  if (!(await requireAuth(req, res))) return;
+  try {
+    const [config, stats] = await Promise.all([
+      referral.loadReferralConfig(supabaseRequest),
+      supabaseRequest("/rpc/referral_admin_stats", { method: "POST", body: {} }),
+    ]);
+    return json(res, 200, { ok: true, data: { config, stats } });
+  } catch (e) {
+    return referralFailure(res, "GET", e);
+  }
+}
+
+async function handleReferralSave(req, res, body) {
+  if (!(await requireAuth(req, res))) return;
+  const parsed = referral.parseReferralInput(body);
+  if (!parsed.ok) return json(res, 400, { ok: false, error: parsed.error, message: REFERRAL_ERROR_TEXTS[parsed.error] });
+  try {
+    return json(res, 200, { ok: true, data: { config: await referral.saveReferralConfig(supabaseRequest, parsed.value) } });
+  } catch (e) {
+    return referralFailure(res, "SAVE", e);
+  }
+}
+
 function redeemFailure(res, label, e) {
   console.error(`[REDEEM_${label}]`, e.message);
   if (/redeem_codes|redeem_uses|PGRST205|42P01/.test(String(e.message))) {

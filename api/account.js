@@ -23,12 +23,14 @@ const limitPrices = require("./_limit-prices.js");
 const shopOrders = require("./_shop-orders.js");
 const walletLib = require("./_wallet.js");
 const cabinetGroups = require("./_cabinet-groups.js");
+const referral = require("./_referral.js");
 const {
   createShopNotifier,
   buildFirstmailBuyText,
   buildWalletSaleText,
   buildTopupCreditedText,
   topupBonusOf,
+  buildReferralRewardText,
   buildMainGroupSaleText,
   buildMainGroupTopupText,
   buildDeviceLogoutDoneText,
@@ -191,6 +193,8 @@ module.exports = async function handler(req, res) {
         return await handleBuyLimit(res, ctx);
       case "buy_firstmail":
         return await handleBuyFirstmail(res, ctx);
+      case "referral":
+        return await handleReferral(res, ctx);
       // Balans
       case "wallet":
         return await handleWallet(res, ctx);
@@ -1491,6 +1495,7 @@ async function syncUserTopups(config, wallet, user) {
   const credited = await wallet.syncRecentTopups({ userId: user.id, limit: 5 });
   for (const item of credited) {
     await notifyTopupCredited(config, user, { pay_amount: item.amount }, item.balance, topupBonusOf(item));
+    await notifyReferralReward(config, item);
   }
 }
 
@@ -1537,7 +1542,9 @@ async function handleTopupCheck(res, { config, user, body }) {
 
   if (result.credited) {
     await notifyTopupCredited(config, user, result.topup, result.balance, topupBonusOf(result));
+    await notifyReferralReward(config, result);
   }
+  delete result.referral;
   return json(res, result.ok ? 200 : result.error === "not_found" ? 404 : 502, result);
 }
 
@@ -1566,6 +1573,7 @@ async function handleHamyonCallback(req, res, config) {
   console.log("[WALLET_HAMYON_CALLBACK]", fields.status || "-", fields.payment_id || "-", outcome.httpStatus, outcome.status || "-");
   if (outcome.credited && outcome.userId) {
     await notifyTopupCredited(config, { id: outcome.userId }, { pay_amount: outcome.amount }, outcome.result?.balance, topupBonusOf(outcome.result));
+    await notifyReferralReward(config, outcome.result);
   }
   if (outcome.httpStatus !== 200) {
     return json(res, outcome.httpStatus, { error: "rejected" });
@@ -1600,6 +1608,44 @@ async function notifyTopupCredited(config, user, topup, balance, bonus = null) {
     console.error("[WALLET_NOTIFY_USER]", error?.message);
   }
   await notifyMainGroupTopup(config, user, topup.paid_amount || topup.pay_amount);
+}
+
+// Taklif qilgan odamga referal bonusi haqida xabar (best effort).
+async function notifyReferralReward(config, result) {
+  const reward = referral.referralRewardOf(result);
+  if (!reward || !config.botToken) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${config.botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: reward.userId,
+        text: enrichPremiumEmojis(buildReferralRewardText(reward)),
+        parse_mode: "HTML",
+      }),
+    });
+  } catch (error) {
+    console.error("[REFERRAL_NOTIFY]", error?.message);
+  }
+}
+
+// Kabinet → Sozlamalar → Referal: havola, qoidalar va natijalar.
+async function handleReferral(res, { config, user }) {
+  try {
+    const info = await supabaseRpc(config, "referral_info", { p_user_id: String(user.id) });
+    if (!info || typeof info !== "object") throw new Error("empty referral_info");
+    return json(res, 200, {
+      ok: true,
+      ...referral.normalizeReferralConfig(info),
+      invited: Number(info.invited) || 0,
+      paying: Number(info.paying) || 0,
+      earned: Number(info.earned) || 0,
+      link: referral.referralLink(config.botUsername, user.id),
+    });
+  } catch (error) {
+    console.error("[REFERRAL_INFO]", error?.message);
+    return json(res, 503, { ok: false, error: "referral_unavailable" });
+  }
 }
 
 // Asosiy guruhga "X balansini N so'mga to'ldirdi" (best effort). Callback'da

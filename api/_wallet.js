@@ -760,6 +760,8 @@ function createWallet(requestFn, { env = process.env, fetchFn = fetch, payClient
       credited: sync.credited,
       bonus: Number(sync.result?.bonus) || 0,
       bonus_percent: Number(sync.result?.bonus_percent) || null,
+      // Faqat server uchun (taklif qilganga xabar) — mijozga yuborilmaydi.
+      referral: sync.result?.referral || null,
       topup: toPublicTopup(fresh),
       balance: await getBalance(userId),
     };

@@ -3664,6 +3664,14 @@
             </div>
             <i class="bi bi-chevron-right shop-cat-arrow"></i>
           </div>
+          <div class="shop-cat redeem" onclick="openReferral()">
+            <div class="shop-cat-icon"><i class="bi bi-gift"></i></div>
+            <div class="shop-cat-body">
+              <div class="shop-cat-title">Referal tizimi</div>
+              <div class="shop-cat-meta" id="shopRfMeta">Yuklanmoqda...</div>
+            </div>
+            <i class="bi bi-chevron-right shop-cat-arrow"></i>
+          </div>
           <div class="shop-cat devlogout" onclick="openDeviceLogout()">
             <div class="shop-cat-icon"><i class="bi bi-phone-flip"></i></div>
             <div class="shop-cat-body">
@@ -3760,6 +3768,38 @@
           <div class="hint" style="font-size:11px;color:var(--text2);margin-top:6px;padding:0 4px">
             Foydalanuvchi botda <b>/redeem KOD</b> yozadi (probel, chiziqcha va boshqa belgilar bo'lsa ham ishlaydi).
             Bitta odam bitta kodni faqat bir marta ishlata oladi. Top-up bonusi keyingi muvaffaqiyatli to'ldirishga qo'shiladi.
+          </div>
+          <div style="height:70px"></div>
+        </div>
+
+        <!-- Referal tizimi -->
+        <div id="shopReferral" style="display:none">
+          <div class="shop-title-row">
+            <button class="shop-back" onclick="closeReferral()" aria-label="Orqaga"><i class="bi bi-chevron-left"></i></button>
+            <h2><i class="bi bi-gift"></i> Referal tizimi</h2>
+            <button class="refresh-btn" style="margin:0" onclick="loadReferral()"><i class="bi bi-arrow-clockwise"></i></button>
+          </div>
+          <div class="shop-counters">
+            <div class="shop-counter"><b id="rfInvited">0</b><span>Taklif qilingan</span></div>
+            <div class="shop-counter green"><b id="rfPaying">0</b><span>To'ldirgan</span></div>
+            <div class="shop-counter"><b id="rfRewards">0</b><span>Berilgan bonus</span></div>
+          </div>
+          <div class="card">
+            <div class="settings-group">
+              <div class="settings-label">Holat</div>
+              <div style="display:flex;align-items:center;gap:10px">
+                <label class="switch"><input type="checkbox" id="rfEnabled"><span class="slider"></span></label>
+                <span style="font-size:12px;color:var(--text2)">Yoqilgan bo'lsa bonuslar beriladi</span>
+              </div>
+            </div>
+            <div class="modal-field"><label for="rfPercent">Taklif qilganga (%)</label><input type="text" id="rfPercent" inputmode="numeric" placeholder="10"></div>
+            <div class="modal-field"><label for="rfMinTopup">Do'st kamida qancha to'ldirsin (so'm)</label><input type="text" id="rfMinTopup" inputmode="numeric" placeholder="50 000" oninput="dlFormatInput(this)"></div>
+            <div class="modal-field"><label for="rfWelcome">Yangi mijozning birinchi to'ldirishiga (%)</label><input type="text" id="rfWelcome" inputmode="numeric" placeholder="10"></div>
+            <button class="btn-save" id="rfSaveBtn" onclick="saveReferral()" style="width:100%;flex:none;padding:13px;margin-top:4px"><i class="bi bi-check2"></i> Saqlash</button>
+          </div>
+          <div id="rfTop"></div>
+          <div class="hint" style="font-size:11px;color:var(--text2);margin-top:6px;padding:0 4px">
+            Sozlama beta va asosiy bot uchun umumiy. 0% — shu bonus berilmaydi. Promo kod bonusi ishlagan to'ldirishda yangi mijoz bonusi keyingisiga qoladi.
           </div>
           <div style="height:70px"></div>
         </div>
@@ -4919,6 +4959,7 @@
           else if (dnView !== "none") loadDonat();
           else if (lpView) loadLimitPrices();
           else if (rdView) loadRedeem();
+          else if (rfView) loadReferral();
           else if (dlView) loadDeviceLogout();
           else loadShopSummary();
         }
@@ -6564,6 +6605,7 @@
       var dnView = "none"; // "none" | "games" | "game" — Donat bo'limi
       var lpView = false; // Limit narxlari bo'limi ochiqmi
       var rdView = false; // Redeem kodlar bo'limi ochiqmi
+      var rfView = false; // Referal bo'limi ochiqmi
       var dlView = false; // Qurilmalardan chiqish bo'limi ochiqmi
       var wlView = false; // Balans va to'lovlar bo'limi ochiqmi
       var fmLoading = false;
@@ -6628,6 +6670,7 @@
         loadDonat();
         loadLimitPrices();
         loadRedeem();
+        loadReferral();
         loadDeviceLogout();
         api("shop_fm_list", { limit: 0 }).then(function (result) {
           if (result.ok && result.data) {
@@ -7464,7 +7507,7 @@
       var wlModalAction = null;
       var WL_TOPUP_STATUS = { pending: "Kutilmoqda", paid: "To'landi", expired: "Muddati o'tdi", cancelled: "Bekor qilindi" };
       var WL_ORDER_STATUS = { pending: "Kutilmoqda", done: "Bajarildi", cancelled: "Bekor", refunded: "Qaytarildi" };
-      var WL_TX = { topup: "To'ldirish", purchase: "Xarid", refund: "Qaytarish", admin: "Admin", redeem: "Promo kod", bonus: "Bonus" };
+      var WL_TX = { topup: "To'ldirish", purchase: "Xarid", refund: "Qaytarish", admin: "Admin", redeem: "Promo kod", bonus: "Bonus", referral: "Referal bonusi" };
 
       function wlTime(iso) {
         if (!iso) return "";
@@ -8692,6 +8735,67 @@
         });
       }
       window.loadRedeem = loadRedeem;
+
+      // ---- Referal (api/_referral.js) ----
+      function loadReferral() {
+        api("referral_get", {}).then(function (result) {
+          var meta = document.getElementById("shopRfMeta");
+          if (!result.ok || !result.data) {
+            meta.textContent = result.message || "Ma'lumotni yuklab bo'lmadi";
+            if (rfView) showToast("❌ " + meta.textContent, "error");
+            return;
+          }
+          var c = result.data.config, s = result.data.stats || {};
+          meta.textContent = c.enabled ? c.percent + "% · " + (Number(s.invited) || 0) + " ta taklif" : "O'chirilgan";
+          document.getElementById("rfInvited").textContent = Number(s.invited) || 0;
+          document.getElementById("rfPaying").textContent = Number(s.paying) || 0;
+          document.getElementById("rfRewards").textContent = formatSom(Number(s.rewards) || 0);
+          document.getElementById("rfEnabled").checked = c.enabled;
+          document.getElementById("rfPercent").value = c.percent;
+          document.getElementById("rfWelcome").value = c.welcomePercent;
+          var min = document.getElementById("rfMinTopup");
+          min.value = c.minTopup;
+          dlFormatInput(min);
+          var top = s.top || [];
+          document.getElementById("rfTop").innerHTML = top.length
+            ? '<div class="settings-label" style="margin:14px 4px 8px">Eng faol taklifchilar</div>' + top.map(function (u) {
+              return '<div class="fm-item" style="cursor:default"><div style="flex:1;min-width:0"><b>' + esc(u.username ? "@" + u.username : u.first_name || u.user_id) + "</b>" +
+                '<div style="font-size:11px;color:var(--text2)">' + (Number(u.invited) || 0) + " ta taklif · ID " + esc(u.user_id) + "</div></div><b>" + esc(formatSom(Number(u.earned) || 0)) + "</b></div>";
+            }).join("") : "";
+        }).catch(function () {
+          document.getElementById("shopRfMeta").textContent = "Server bilan bog'lanishda xatolik";
+        });
+      }
+      window.loadReferral = loadReferral;
+
+      function showRfView(open) {
+        hapticLight();
+        rfView = open;
+        document.getElementById("shopHome").style.display = open ? "none" : "block";
+        document.getElementById("shopReferral").style.display = open ? "block" : "none";
+        updateShopFab();
+      }
+      window.openReferral = function () { showRfView(true); loadReferral(); };
+      window.closeReferral = function () { showRfView(false); };
+
+      window.saveReferral = function () {
+        var btn = document.getElementById("rfSaveBtn");
+        btn.disabled = true;
+        api("referral_save", {
+          enabled: document.getElementById("rfEnabled").checked,
+          percent: document.getElementById("rfPercent").value.trim(),
+          minTopup: dlDigits(document.getElementById("rfMinTopup").value),
+          welcomePercent: document.getElementById("rfWelcome").value.trim()
+        }).then(function (result) {
+          btn.disabled = false;
+          if (!result.ok) { showToast("❌ " + (result.message || "Xatolik"), "error"); return; }
+          showToast("✅ Saqlandi", "success");
+          loadReferral();
+        }).catch(function () {
+          btn.disabled = false;
+          showToast("❌ Server bilan bog'lanishda xatolik", "error");
+        });
+      };
 
       function showRdView(open) {
         rdView = open;

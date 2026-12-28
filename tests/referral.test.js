@@ -1,0 +1,229 @@
+// Referal tizimi: api/_referral.js, SQL (supabase/036 — haqiqiy Postgres,
+// PGlite), bot havolasi va admin jurnali.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+
+const referral = require("../api/_referral.js");
+
+test("referral: start link, config defaults and admin input", () => {
+  assert.equal(referral.parseReferralStart("/start ref_123"), "123");
+  assert.equal(referral.parseReferralStart("/start@bot ref_123"), "123");
+  assert.equal(referral.parseReferralStart("/start limits"), null);
+  assert.equal(referral.parseReferralStart("/start ref_12x"), null);
+  assert.equal(referral.referralLink("@checkmlbbidBot", 7), "https://t.me/checkmlbbidBot?start=ref_7");
+  assert.equal(referral.referralLink("", 7), null);
+  assert.deepEqual(referral.normalizeReferralConfig(null), { enabled: true, percent: 10, minTopup: 50000, welcomePercent: 10 });
+  assert.deepEqual(referral.parseReferralInput({ enabled: true, percent: "5", minTopup: "30 000", welcomePercent: "0" }).value,
+    { enabled: true, percent: 5, minTopup: 30000, welcomePercent: 0 });
+  assert.equal(referral.parseReferralInput({ percent: "51", minTopup: 1, welcomePercent: 1 }).error, "percent_invalid");
+  assert.equal(referral.parseReferralInput({ percent: 5, minTopup: "", welcomePercent: 1 }).error, "min_topup_invalid");
+  assert.equal(referral.referralRewardOf({ ok: true }), null);
+});
+
+async function createDb() {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const db = new PGlite();
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role bypassrls;
+    create table public.bot_users (user_id bigint primary key, username text, first_name text,
+      first_seen_at timestamptz not null default now(), is_blocked boolean not null default false,
+      updated_at timestamptz default now());
+    grant all on public.bot_users to service_role;
+  `);
+  for (const file of [
+    "007_bot_settings.sql", "012_full_info_quota.sql", "014_reset_pw_quota.sql", "018_quota_usage_events.sql",
+    "019_shop_orders.sql", "020_wallet.sql", "021_wallet_exact_amount.sql", "022_wallet_hamyon.sql",
+    "023_wallet_provider_columns.sql", "032_redeem_codes.sql",
+    "036_referrals.sql", "036_referrals.sql", // qayta ishga tushirish xavfsiz
+  ]) {
+    await db.exec(fs.readFileSync(path.join(__dirname, "..", "supabase", file), "utf8"));
+  }
+  // 1..5 — eski foydalanuvchilar, 11..15 — hozir kirganlar.
+  await db.exec(`
+    insert into bot_users (user_id, first_seen_at) select g, now() - interval '10 days' from generate_series(1, 5) g;
+    insert into bot_users (user_id) select generate_series(11, 15);
+    grant all on public.bot_settings to service_role;
+    set role service_role;
+  `);
+  const one = async (sql, params) => Object.values((await db.query(sql, params)).rows[0])[0];
+  let seq = 0;
+  const pay = async (user, amount) => {
+    const { topup } = await one("select wallet_create_topup($1, $2, 5, 10, true)", [user, amount]);
+    seq += 1;
+    const args = [`t${seq}`, topup.pay_amount, topup.id];
+    const credit = () => one("select wallet_credit_topup('hamyon', $1, $2, now(), $3)", args);
+    return { first: await credit(), again: await credit() };
+  };
+  const balance = (user) => one("select (wallet_get($1)->>'balance')::int", [user]);
+  return { db, one, pay, balance };
+}
+
+test("referral sql: only a genuinely new user is bound, once, and never to themselves", async () => {
+  const { db, one } = await createDb();
+  const bind = (user, ref) => one("select referral_bind($1, $2)", [user, ref]);
+  assert.equal((await bind(11, 1)).ok, true);
+  assert.equal((await bind(11, 2)).error, "already_bound");
+  assert.equal((await bind(2, 1)).error, "not_new");
+  assert.equal((await bind(12, 12)).error, "self");
+  assert.equal((await bind(12, 999)).error, "referrer_not_found");
+  assert.equal((await bind(99, 1)).ok, true, "bot_users yozuvi hali tushmagan yangi odam");
+  assert.equal((await bind(13, 12)).ok, true);
+  assert.equal((await bind(12, 13)).error, "mutual");
+  await db.query("update bot_users set is_blocked = true where user_id = 3");
+  assert.equal((await bind(14, 3)).error, "referrer_not_found");
+  await db.query(`insert into bot_settings (key, value) values ('referral_config', '{"enabled": false}')`);
+  assert.equal((await bind(14, 1)).error, "disabled");
+  await db.close();
+});
+
+test("referral sql: 10% to the referrer from 50 000, +10% to the friend's first top-up, never twice", async () => {
+  const { db, one, pay, balance } = await createDb();
+  await one("select referral_bind(11, 1)");
+
+  const small = await pay(11, 49999);
+  assert.deepEqual([small.first.bonus, small.first.bonus_percent, small.first.referral], [4999, 10, undefined]);
+  assert.equal(await balance(1), 0);
+
+  const big = await pay(11, 50000);
+  assert.equal(big.first.bonus, undefined, "xush kelibsiz bonusi faqat birinchisida");
+  assert.deepEqual(big.first.referral, { referrer_id: 1, amount: 5000, percent: 10, balance: 5000 });
+  assert.equal(big.again.referral, undefined, "qayta callback mukofot bermaydi");
+  assert.equal(await balance(1), 5000);
+  assert.equal(await balance(11), 49999 + 4999 + 50000);
+
+  await pay(11, 100000);
+  assert.equal(await balance(1), 15000, "har bir mos to'ldirishdan");
+  assert.equal(await one("select count(*)::int from wallet_transactions where kind = 'referral'"), 2);
+
+  const info = await one("select referral_info(1)");
+  assert.deepEqual([info.invited, info.paying, info.earned, info.minTopup], [1, 1, 15000, 50000]);
+  const stats = await one("select referral_admin_stats()");
+  assert.deepEqual([stats.invited, stats.paying, stats.topups, stats.rewards, stats.top[0].user_id], [1, 1, 150000, 15000, "1"]);
+  await db.close();
+});
+
+test("referral sql: users without a referrer are unaffected; promo bonus does not stack; settings apply", async () => {
+  const { db, one, pay, balance } = await createDb();
+  const plain = await pay(2, 80000);
+  assert.deepEqual([plain.first.balance, plain.first.bonus, plain.first.referral], [80000, undefined, undefined]);
+
+  await one("select referral_bind(12, 1)");
+  await db.query("insert into redeem_codes (code, batch_id, kind, amount, max_uses) values ('PROMO20', 'b', 'topup_bonus', 20, 1)");
+  await one("select redeem_apply(12, 'PROMO20')");
+  const promo = await pay(12, 10000);
+  assert.deepEqual([promo.first.bonus, promo.first.bonus_percent], [2000, 20]);
+  assert.deepEqual((await pay(12, 10000)).first.bonus, 1000, "referal bonusi keyingisiga qoldi");
+
+  await db.query(`insert into bot_settings (key, value) values ('referral_config', '{"enabled": true, "percent": 5, "minTopup": 20000, "welcomePercent": 0}')`);
+  assert.equal((await pay(12, 20000)).first.referral.amount, 1000);
+  await db.query(`update bot_settings set value = '{"percent": "abc", "minTopup": -1}'`);
+  assert.equal((await pay(12, 50000)).first.referral.amount, 5000, "buzuq sozlama to'lovni yiqitmaydi");
+  await db.query(`update bot_settings set value = '{"enabled": false}'`);
+  assert.equal((await pay(12, 90000)).first.referral, undefined);
+  await db.query(`delete from bot_settings`);
+  await db.query("update bot_users set is_blocked = true where user_id = 1");
+  assert.equal((await pay(12, 90000)).first.referral, undefined, "bloklangan taklifchiga berilmaydi");
+  assert.equal(await balance(1), 6000);
+  await db.close();
+});
+
+const KEY_PAYLOAD = Buffer.from(JSON.stringify({ ref: "trybbxovootehqvaiydn", role: "service_role" })).toString("base64url");
+
+function setupBot(rpc, { gate = true } = {}) {
+  const originalFetch = global.fetch;
+  const originalUsername = process.env.TELEGRAM_BOT_USERNAME;
+  Object.assign(process.env, {
+    TELEGRAM_BOT_TOKEN: "111:test-token", TELEGRAM_WEBHOOK_SECRET: "test-secret", TELEGRAM_BOT_USERNAME: "testbot",
+    ADMIN_IDS: "1", SUPABASE_URL: "https://trybbxovootehqvaiydn.supabase.co", SUPABASE_SERVICE_KEY: `header.${KEY_PAYLOAD}.signature`, MAIN_GROUP_ID: "",
+  });
+  delete global.__MLBB_BOT_STATS__;
+  const BOT_PATH = require.resolve("../api/bot.js");
+  delete require.cache[BOT_PATH];
+  const sent = [];
+  const rpcCalls = [];
+  global.fetch = async (url, options = {}) => {
+    const href = String(url);
+    const ok = (data) => new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
+    if (href.startsWith("https://api.telegram.org/")) {
+      if (href.endsWith("/sendMessage")) sent.push(JSON.parse(options.body));
+      if (href.endsWith("/getChatMember")) return ok({ ok: true, result: { status: gate ? "left" : "member" } });
+      return ok({ ok: true, result: { message_id: 1 } });
+    }
+    const name = /\/rpc\/(\w+)/.exec(href)?.[1];
+    if (name && rpc[name]) {
+      rpcCalls.push({ name, args: JSON.parse(options.body) });
+      return ok(rpc[name]);
+    }
+    if (gate && href.includes("/bot_settings") && href.includes("mandatory_channel")) {
+      return ok([{ value: { enabled: true, link: "https://t.me/kanal", chat_id: "@kanal" } }]);
+    }
+    return ok([]);
+  };
+  const bot = require("../api/bot.js");
+  let id = 9900;
+  return {
+    sent,
+    rpcCalls,
+    say: (userId, text) => {
+      id += 1;
+      const res = { status() { return this; }, json() { return this; } };
+      return bot({ method: "POST", headers: { "x-telegram-bot-api-secret-token": "test-secret" }, query: {}, body: {
+        update_id: id,
+        message: { message_id: id, chat: { id: userId, type: "private" }, from: { id: userId, first_name: "Ali", language_code: "uz" }, text },
+      } }, res, {});
+    },
+    restore: () => {
+      global.fetch = originalFetch;
+      for (const key of ["TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET", "ADMIN_IDS", "SUPABASE_URL", "SUPABASE_SERVICE_KEY", "MAIN_GROUP_ID"]) delete process.env[key];
+      if (originalUsername === undefined) delete process.env.TELEGRAM_BOT_USERNAME;
+      else process.env.TELEGRAM_BOT_USERNAME = originalUsername;
+      delete global.__MLBB_BOT_STATS__;
+      delete require.cache[BOT_PATH];
+    },
+  };
+}
+
+test("bot: the referral link binds before the membership gate and both sides are told", async () => {
+  const ctx = setupBot({ referral_bind: { ok: true } });
+  try {
+    await ctx.say(8801, "/start ref_77");
+    assert.deepEqual(ctx.rpcCalls[0], { name: "referral_bind", args: { p_user_id: "8801", p_referrer_id: "77" } });
+    assert.match(ctx.sent.find((m) => String(m.chat_id) === "8801").text, /\+10%/);
+    assert.match(ctx.sent.find((m) => String(m.chat_id) === "77").text, /50 000/);
+  } finally {
+    ctx.restore();
+  }
+
+  const old = setupBot({ referral_bind: { ok: false, error: "not_new" } });
+  try {
+    await old.say(8802, "/start ref_77");
+    assert.equal(old.sent.filter((m) => String(m.chat_id) === "77").length, 0);
+  } finally {
+    old.restore();
+  }
+});
+
+test("bot: /referral shows the personal link, rules and results with a share button", async () => {
+  const ctx = setupBot({ referral_info: { enabled: true, percent: 10, minTopup: 50000, welcomePercent: 0, invited: 4, earned: 15000 } }, { gate: false });
+  try {
+    await ctx.say(8803, "/referral");
+    const reply = ctx.sent.at(-1);
+    assert.match(reply.text, /t\.me\/testbot\?start=ref_8803/);
+    assert.match(reply.text, /15 000/);
+    assert.doesNotMatch(reply.text, /\+0%|\{/, "o'chirilgan bonus ko'rsatilmaydi");
+    assert.match(reply.reply_markup.inline_keyboard[0][0].url, /^https:\/\/t\.me\/share\/url/);
+  } finally {
+    ctx.restore();
+  }
+});
+
+test("reward message and admin journal", () => {
+  const { buildReferralRewardText } = require("../api/_shop-notify.js");
+  const reward = referral.referralRewardOf({ referral: { referrer_id: 1, amount: 5000, percent: 10, balance: 7000 } });
+  assert.match(buildReferralRewardText(reward), /\(10%\): <b>\+5 000 so'm/);
+  const { describeAdminAction } = require("../api/_admin-audit.js");
+  const entry = describeAdminAction("referral_save", { body: {}, data: { config: { enabled: true, percent: 10, minTopup: 50000, welcomePercent: 5 } } });
+  assert.match(entry.text, /10%.*50 000 so'm/s);
+});

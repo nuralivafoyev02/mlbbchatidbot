@@ -313,6 +313,18 @@ const DESCRIBERS = {
     };
   },
 
+  referral_save({ data }) {
+    const c = (data && data.config) || {};
+    return {
+      tags: ["#referal", "#sozlama"],
+      lines: [
+        `🎁 Referal tizimi ${onOff(c.enabled)}`,
+        `Taklif qilganga: <b>${esc(c.percent)}%</b> (${som(c.minTopup)}dan boshlab)`,
+        `Yangi mijozga birinchi to'ldirishda: <b>+${esc(c.welcomePercent)}%</b>`,
+      ],
+    };
+  },
+
   // ------------------------------------------------ redeem kodlar (kodning o'zi yozilmaydi)
   redeem_create({ body, data }) {
     const count = data && Array.isArray(data.codes) ? data.codes.length : parseInt(body.count, 10) || 1;

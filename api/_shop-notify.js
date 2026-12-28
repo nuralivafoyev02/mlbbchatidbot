@@ -353,6 +353,18 @@ function buildTopupCreditedText(amount, balance, bonus = null) {
   ].filter(Boolean).join("\n");
 }
 
+// Taklif qilgan odamga: do'sti balansini to'ldirdi (supabase/036). Do'stning
+// kimligi va to'lov summasi aytilmaydi.
+function buildReferralRewardText(reward) {
+  return [
+    "🎁 <b>Referal bonusi</b>",
+    "",
+    "Siz taklif qilgan do'stingiz balansini to'ldirdi.",
+    `➕ Sizga${reward.percent ? ` (${escapeHtml(String(reward.percent))}%)` : ""}: <b>+${escapeHtml(formatSom(reward.amount))}</b>`,
+    `💳 Joriy balans: <b>${escapeHtml(formatSom(reward.balance))}</b>`,
+  ].join("\n");
+}
+
 function topupBonusOf(result) {
   const amount = Number(result?.bonus) || 0;
   return amount > 0 ? { amount, percent: Number(result.bonus_percent) || null } : null;
@@ -496,6 +508,7 @@ module.exports = {
   buildMainGroupTopupText,
   buildTopupCreditedText,
   topupBonusOf,
+  buildReferralRewardText,
   buildMainGroupRedeemText,
   maskEmail,
   buildWalletSaleText,
