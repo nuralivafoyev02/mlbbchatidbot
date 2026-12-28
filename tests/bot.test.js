@@ -4370,12 +4370,14 @@ test("english language: translations cover all uz keys and inferTranslationsLang
   for (const key of enKeys) {
     assert.ok(translations.en[key], `en value must not be empty for key: ${key}`);
   }
-  assert.deepEqual(handler.__private.SUPPORTED_LANGS, ["uz", "ru", "en"]);
+  assert.deepEqual(handler.__private.SUPPORTED_LANGS, ["uz", "ru", "en", "id", "mn"]);
 
   assert.equal(inferTranslationsLang("en-US"), "en");
   assert.equal(inferTranslationsLang("en"), "en");
   assert.equal(inferTranslationsLang("ru-RU"), "ru");
   assert.equal(inferTranslationsLang("uz"), "uz");
+  assert.equal(inferTranslationsLang("id"), "id");
+  assert.equal(inferTranslationsLang("mn-MN"), "mn");
   assert.equal(inferTranslationsLang("fr"), "uz");
   assert.equal(inferTranslationsLang(""), "uz");
 });

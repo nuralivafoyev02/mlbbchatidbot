@@ -203,10 +203,28 @@ const DEVICE_LOGOUT_DONE_TEXT = {
     "",
     "Only you can sign in to the account now. For safety, change your Moonton password as well.",
   ],
+  id: (d) => [
+    "✅ <b>Berhasil keluar dari semua perangkat</b>",
+    "",
+    `📧 Akun: <code>${d.email}</code>`,
+    `💳 Dipotong dari saldo: <b>${d.price}</b>`,
+    `💰 Sisa saldo: <b>${d.balance}</b>`,
+    "",
+    "Sekarang hanya kamu yang bisa masuk ke akun ini. Demi keamanan, ganti juga password Moonton kamu.",
+  ],
+  mn: (d) => [
+    "✅ <b>Бүх төхөөрөмжөөс гарлаа</b>",
+    "",
+    `📧 Аккаунт: <code>${d.email}</code>`,
+    `💳 Үлдэгдлээс суутгасан: <b>${d.price}</b>`,
+    `💰 Үлдэгдэл: <b>${d.balance}</b>`,
+    "",
+    "Одоо аккаунтад зөвхөн та нэвтэрч чадна. Аюулгүй байдлын үүднээс Moonton нууц үгээ бас солиорой.",
+  ],
 };
 
 function buildDeviceLogoutDoneText(lang, { email, price, balance }) {
-  const unit = lang === "ru" ? "сум" : lang === "en" ? "UZS" : "so'm";
+  const unit = (!lang || lang === "uz") ? "so'm" : lang === "ru" ? "сум" : "UZS";
   const fmt = (v) => `${String(Math.max(0, Math.round(Number(v) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} ${unit}`;
   return (DEVICE_LOGOUT_DONE_TEXT[lang] || DEVICE_LOGOUT_DONE_TEXT.uz)({
     email: escapeHtml(email),
@@ -288,10 +306,30 @@ const CHANGE_EMAIL_DONE_TEXT = {
     "",
     "Sign in with the new email from now on. Never share access to it.",
   ],
+  id: (d) => [
+    "✅ <b>Email akun berhasil diganti</b>",
+    "",
+    `📤 Email lama: <code>${d.oldEmail}</code>`,
+    `📥 Email baru: <code>${d.newEmail}</code>`,
+    `💳 Dipotong dari saldo: <b>${d.price}</b>`,
+    `💰 Sisa saldo: <b>${d.balance}</b>`,
+    "",
+    "Mulai sekarang masuk ke akun dengan email baru. Jangan pernah berikan akses email itu kepada siapa pun.",
+  ],
+  mn: (d) => [
+    "✅ <b>Аккаунтын имэйл солигдлоо</b>",
+    "",
+    `📤 Хуучин имэйл: <code>${d.oldEmail}</code>`,
+    `📥 Шинэ имэйл: <code>${d.newEmail}</code>`,
+    `💳 Үлдэгдлээс суутгасан: <b>${d.price}</b>`,
+    `💰 Үлдэгдэл: <b>${d.balance}</b>`,
+    "",
+    "Одооноос аккаунтад шинэ имэйлээр нэвтэрнэ. Имэйлийнхээ нэвтрэх эрхийг хэнд ч бүү өгөөрэй.",
+  ],
 };
 
 function buildChangeEmailDoneText(lang, { oldEmail, newEmail, price, balance }) {
-  const unit = lang === "ru" ? "сум" : lang === "en" ? "UZS" : "so'm";
+  const unit = (!lang || lang === "uz") ? "so'm" : lang === "ru" ? "сум" : "UZS";
   const fmt = (v) => `${String(Math.max(0, Math.round(Number(v) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} ${unit}`;
   return (CHANGE_EMAIL_DONE_TEXT[lang] || CHANGE_EMAIL_DONE_TEXT.uz)({
     oldEmail: escapeHtml(oldEmail || "—"),
@@ -343,10 +381,30 @@ const UNBIND_DONE_TEXT = {
     "",
     "This platform can no longer be used to sign in. Keep your Moonton email and password safe.",
   ],
+  id: (d) => [
+    "✅ <b>Platform dilepas dari akun</b>",
+    "",
+    `🔗 Platform: <b>${d.platform}</b>`,
+    `📧 Akun: <code>${d.email}</code>`,
+    `💳 Dipotong dari saldo: <b>${d.price}</b>`,
+    `💰 Sisa saldo: <b>${d.balance}</b>`,
+    "",
+    "Platform ini tidak bisa lagi dipakai untuk masuk ke akun. Simpan baik-baik email dan password Moonton kamu.",
+  ],
+  mn: (d) => [
+    "✅ <b>Платформ аккаунтаас салгагдлаа</b>",
+    "",
+    `🔗 Платформ: <b>${d.platform}</b>`,
+    `📧 Аккаунт: <code>${d.email}</code>`,
+    `💳 Үлдэгдлээс суутгасан: <b>${d.price}</b>`,
+    `💰 Үлдэгдэл: <b>${d.balance}</b>`,
+    "",
+    "Энэ платформоор аккаунтад нэвтрэх боломжгүй боллоо. Moonton имэйл, нууц үгээ сайн хадгалаарай.",
+  ],
 };
 
 function buildUnbindDoneText(lang, { email, platform, price, balance }) {
-  const unit = lang === "ru" ? "сум" : lang === "en" ? "UZS" : "so'm";
+  const unit = (!lang || lang === "uz") ? "so'm" : lang === "ru" ? "сум" : "UZS";
   const fmt = (v) => `${String(Math.max(0, Math.round(Number(v) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} ${unit}`;
   return (UNBIND_DONE_TEXT[lang] || UNBIND_DONE_TEXT.uz)({
     email: escapeHtml(email || "—"),

@@ -39,6 +39,22 @@ const BOOT_STEPS = {
     done: "Ready",
     fail: "Could not connect",
   },
+  id: {
+    cabinet: ["Menghubungkan ke server", "Verifikasi lewat Telegram", "Memuat saldo dan limit", "Memeriksa akun", "Menyiapkan toko", "Menyusun tampilan"],
+    account: ["Menghubungkan ke server", "Verifikasi lewat Telegram", "Menghubungkan ke Mobile Legends", "Mengambil profil kamu", "Menghitung rank dan statistik", "Menyusun tampilan"],
+    service: ["Menghubungkan ke server", "Verifikasi lewat Telegram", "Memeriksa saldo", "Menyiapkan data"],
+    admin: ["Menghubungkan ke server", "Memeriksa sesi", "Memuat statistik", "Menyiapkan panel"],
+    done: "Siap",
+    fail: "Gagal terhubung",
+  },
+  mn: {
+    cabinet: ["Сервертэй холбогдож байна", "Telegram-аар баталгаажуулж байна", "Үлдэгдэл, лимит ачаалж байна", "Аккаунтуудыг шалгаж байна", "Дэлгүүрийг бэлтгэж байна", "Дэлгэцийг бүрдүүлж байна"],
+    account: ["Сервертэй холбогдож байна", "Telegram-аар баталгаажуулж байна", "Mobile Legends-тэй холбогдож байна", "Профайлыг тань авч байна", "Зэрэглэл, статистикийг тооцож байна", "Дэлгэцийг бүрдүүлж байна"],
+    service: ["Сервертэй холбогдож байна", "Telegram-аар баталгаажуулж байна", "Үлдэгдлийг шалгаж байна", "Мэдээллийг бэлтгэж байна"],
+    admin: ["Сервертэй холбогдож байна", "Сессийг шалгаж байна", "Статистик ачаалж байна", "Самбарыг бэлтгэж байна"],
+    done: "Бэлэн",
+    fail: "Холбогдож чадсангүй",
+  },
 };
 
 function buildBootLogCss() {

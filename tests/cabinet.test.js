@@ -476,6 +476,10 @@ test("cabinet: groups from the admin panel show in settings; language is saved f
     assert.equal((await call(app, USER, "set_lang", { value: "de" })).statusCode, 400);
     const saved = await call(app, USER, "set_lang", { value: "ru" });
     assert.deepEqual([saved.statusCode, saved.body.lang], [200, "ru"]);
+    for (const value of ["id", "mn"]) {
+      const next = await call(app, USER, "set_lang", { value });
+      assert.deepEqual([next.statusCode, next.body.lang], [200, value]);
+    }
   } finally {
     backend.restore();
   }

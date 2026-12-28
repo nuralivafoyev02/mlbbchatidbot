@@ -56,7 +56,7 @@ const { enrichPremiumEmojis } = require("./_premium-emoji.js");
 const { verifyCabinetLaunchToken } = require("./_cabinet-launch.js");
 const serviceToggles = require("./_service-toggles.js");
 
-const SUPPORTED_LANGS = ["uz", "ru", "en"];
+const SUPPORTED_LANGS = ["uz", "ru", "en", "id", "mn"];
 const INIT_DATA_MAX_AGE_SEC = 24 * 60 * 60;
 
 function cleanEnv(value) {
@@ -1137,18 +1137,18 @@ async function loadLaunchUser(config, userId) {
 }
 
 async function loadPreferredLanguage(config, user) {
+  let telegramLang = user.language_code;
   try {
-    const rows = await supabaseRequest(config, `/bot_users?user_id=eq.${encodeURIComponent(String(user.id))}&select=preferred_language&limit=1`);
+    const rows = await supabaseRequest(config, `/bot_users?user_id=eq.${encodeURIComponent(String(user.id))}&select=preferred_language,language_code&limit=1`);
     const stored = Array.isArray(rows) ? rows[0]?.preferred_language : null;
     if (SUPPORTED_LANGS.includes(stored)) return stored;
+    if (!telegramLang && Array.isArray(rows)) telegramLang = rows[0]?.language_code;
   } catch (error) {
     console.error("[ACCOUNT_APP_LANG]", error?.message);
   }
 
-  const code = String(user.language_code || "").toLowerCase();
-  if (code.startsWith("ru")) return "ru";
-  if (code.startsWith("en")) return "en";
-  return "uz";
+  const code = String(telegramLang || "").toLowerCase().slice(0, 2);
+  return SUPPORTED_LANGS.includes(code) ? code : "uz";
 }
 
 // ---------------------------------------------------------------------------
@@ -1720,6 +1720,30 @@ const FIRSTMAIL_DELIVERY_TEXT = {
     `🧾 Order: <code>#${d.order}</code>`,
     "",
     "The details are also saved in Personal cabinet → Shop → History.",
+  ],
+  id: (d) => [
+    "✅ <b>Pembelian Firstmail kamu</b>",
+    "",
+    `✉️ Email: <code>${d.email}</code>`,
+    `🔑 Password: <code>${d.password}</code>`,
+    "",
+    `💳 Dipotong dari saldo: <b>${d.price}</b>`,
+    `💰 Sisa saldo: <b>${d.balance}</b>`,
+    `🧾 Pesanan: <code>#${d.order}</code>`,
+    "",
+    "Datanya juga tersimpan di Kabinet pribadi → Toko → Riwayat.",
+  ],
+  mn: (d) => [
+    "✅ <b>Таны Firstmail худалдан авалт</b>",
+    "",
+    `✉️ Имэйл: <code>${d.email}</code>`,
+    `🔑 Нууц үг: <code>${d.password}</code>`,
+    "",
+    `💳 Үлдэгдлээс суутгасан: <b>${d.price}</b>`,
+    `💰 Үлдэгдэл: <b>${d.balance}</b>`,
+    `🧾 Захиалга: <code>#${d.order}</code>`,
+    "",
+    "Мэдээлэл Хувийн кабинет → Дэлгүүр → Түүх хэсэгт мөн хадгалагдана.",
   ],
 };
 

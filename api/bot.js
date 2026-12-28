@@ -1,13 +1,15 @@
 const crypto = require("node:crypto");
 const { AsyncLocalStorage } = require("node:async_hooks");
 // --- i18n: Load from locale JSON files ---
-const SUPPORTED_LANGS = ["uz", "ru", "en"];
+const SUPPORTED_LANGS = ["uz", "ru", "en", "id", "mn"];
 const DEFAULT_LANG = "uz";
 
 const translations = {
   uz: require("./locales/uz.json"),
   ru: require("./locales/ru.json"),
   en: require("./locales/en.json"),
+  id: require("./locales/id.json"),
+  mn: require("./locales/mn.json"),
 };
 
 function t(key, lang, params = {}) {
@@ -33,6 +35,25 @@ function setUserLang(userId, lang) {
   }
   const safeLang = SUPPORTED_LANGS.includes(lang) ? lang : DEFAULT_LANG;
   stats.languageCache.set(String(userId), safeLang);
+  if (!stats.languageCheckedAt) stats.languageCheckedAt = new Map();
+  stats.languageCheckedAt.set(String(userId), Date.now());
+}
+
+// Til kabinetda (Vercel) yoki boshqa Worker nusxasida o'zgargan bo'lishi mumkin —
+// xotiradagi qiymat bir daqiqadan eski bo'lsa bazadan yangilanadi.
+const LANG_CACHE_MS = 60000;
+
+function needsLangLoad(userId) {
+  const key = String(userId);
+  return !stats.languageCache?.has(key) || Date.now() - (stats.languageCheckedAt?.get(key) || 0) >= LANG_CACHE_MS;
+}
+
+async function ensureUserLang(user) {
+  if (!user?.id || !needsLangLoad(user.id)) return;
+  const stored = await loadUserLangFromSupabase(user.id);
+  // Baza javob bermasa — ma'lum tilni yo'qotmaymiz.
+  const cached = stats.languageCache?.get(String(user.id));
+  setUserLang(user.id, stored || cached || inferTranslationsLang(user.language_code));
 }
 
 async function loadUserLangFromSupabase(userId) {
@@ -41,11 +62,13 @@ async function loadUserLangFromSupabase(userId) {
   }
   try {
     const data = await supabaseRequest(
-      `/bot_users?user_id=eq.${toPgBigint(userId)}&select=preferred_language&limit=1`
+      `/bot_users?user_id=eq.${toPgBigint(userId)}&select=preferred_language,language_code&limit=1`
     );
     if (Array.isArray(data) && data[0]?.preferred_language) {
       return SUPPORTED_LANGS.includes(data[0].preferred_language) ? data[0].preferred_language : null;
     }
+    // Til tanlamagan foydalanuvchi — Telegram tili bo'yicha.
+    if (Array.isArray(data) && data[0]?.language_code) return inferTranslationsLang(data[0].language_code);
   } catch (error) {
     console.error("[LOAD_LANG_ERROR]", error.message);
   }
@@ -57,6 +80,8 @@ function inferTranslationsLang(languageCode = "") {
   if (code.startsWith("en")) return "en";
   if (code.startsWith("ru")) return "ru";
   if (code.startsWith("uz")) return "uz";
+  if (code.startsWith("id")) return "id";
+  if (code.startsWith("mn")) return "mn";
   return DEFAULT_LANG;
 }
 
@@ -789,11 +814,12 @@ async function enforceMandatoryMembership(chatId, user, options = {}) {
     return false;
   }
 
-  const text = `⚠️ <b>Botdan foydalanish uchun guruhga qo'shilishingiz majburiy!</b>\n\nIltimos, quyidagi guruhga qo'shiling va botdan to'liq foydalanish imkoniga ega bo'ling.`;
+  const lang = getUserLang(user.id);
+  const text = t("check_membership_title", lang);
   const keyboard = {
     inline_keyboard: [
-      [{ text: "📣 A'zo bo'lish", url: mandatoryChannel.invite_link || `https://t.me/${mandatoryChannel.username}` }],
-      [{ text: "✅ Qo'shilib keldim", callback_data: "check_membership" }]
+      [{ text: t("check_membership_join", lang), url: mandatoryChannel.invite_link || `https://t.me/${mandatoryChannel.username}` }],
+      [{ text: t("check_membership_done", lang), callback_data: "check_membership" }]
     ]
   };
 
@@ -820,7 +846,7 @@ async function handleMessage(message, updateMeta = {}) {
   // SQL NULL (preferred_language) means the user never chose a language;
   // a stored value (including "uz") means an explicit choice that must win
   // over the Telegram language_code.
-  if (user.id && !stats.languageCache.has(String(user.id))) {
+  if (user.id && needsLangLoad(user.id)) {
     // Shaxsiy chatda pastdagi a'zolik tekshiruvi majburiy kanal sozlamasini
     // baribir so'raydigan bo'lsa — u til bilan bir vaqtda yuklanadi (ikki marta
     // ketma-ket kutilmaydi). Shart enforceMandatoryMembership bilan bir xil,
@@ -829,9 +855,7 @@ async function handleMessage(message, updateMeta = {}) {
       !isGroupChat(message.chat) && !isAdmin(user.id) && !getCachedUserAccess(user.id)?.member
         ? getMandatoryChannel({ ctx })
         : null;
-    const storedLang = await loadUserLangFromSupabase(user.id);
-    const lang = storedLang || inferTranslationsLang(user.language_code);
-    setUserLang(user.id, lang || DEFAULT_LANG);
+    await ensureUserLang(user);
     await channelPrefetch;
   }
 
@@ -1592,6 +1616,9 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
     ...updateMeta,
   });
 
+  // Xotira bo'sh (yangi Worker nusxasi) bo'lsa javob o'zbekcha chiqib ketmasin.
+  if (!data.startsWith("lang_select:")) await ensureUserLang(user);
+
   // Ommaviy API ogohlantirishidagi "bekor qilish" tugmasi (api-guard.mjs).
   if (data.startsWith("apitok_revoke:")) {
     await handleApiTokenRevokeCallback(callbackQuery, data);
@@ -1617,8 +1644,8 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
       if (isMember) {
         cacheUserAccess(user.id, { member: true, admin: isAdmin(user.id) });
         await safeDeleteMessage(chatId, callbackQuery.message?.message_id);
-        await telegram("answerCallbackQuery", { callback_query_id: callbackQuery.id, text: "✅ A'zolik tasdiqlandi!" });
-        await sendMessage(chatId, "✅ Guruhga a'zo bo'lganingiz tasdiqlandi. Botdan bemalol foydalanishingiz mumkin!", mainKeyboard(user));
+        await telegram("answerCallbackQuery", { callback_query_id: callbackQuery.id, text: t("check_membership_confirmed", getUserLang(user.id)) });
+        await sendMessage(chatId, t("check_membership_success", getUserLang(user.id)), mainKeyboard(user));
         await sendMessage(chatId, getStartText(user), mainKeyboard(user));
         await maybeSendStartTerms(chatId, user);
         if (MAIN_GROUP_ID) {
@@ -1626,7 +1653,7 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
           await sendMessage(MAIN_GROUP_ID, `#yangi_obunachi\n\n🆕 <b>Yangi a'zo:</b> ${userLink}\nUshbu foydalanuvchi majburiy guruhga a'zo bo'ldi va botdan foydalanish huquqiga ega bo'ldi.`);
         }
       } else {
-        await telegram("answerCallbackQuery", { callback_query_id: callbackQuery.id, text: "❌ Siz hali guruhga a'zo bo'lmadingiz! Iltimos guruhga qo'shiling.", show_alert: true });
+        await telegram("answerCallbackQuery", { callback_query_id: callbackQuery.id, text: t("check_membership_not_member", getUserLang(user.id)), show_alert: true });
       }
     } else {
        await safeDeleteMessage(chatId, callbackQuery.message?.message_id);
@@ -1766,7 +1793,7 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
     const selectedLang = data.split(":")[1];
     if (SUPPORTED_LANGS.includes(selectedLang) && user.id) {
       setUserLang(user.id, selectedLang);
-      void saveUserLangToSupabase(user.id, selectedLang);
+      const saved = saveUserLangToSupabase(user.id, selectedLang);
       void registerBotCommands();
       await telegram("answerCallbackQuery", {
         callback_query_id: callbackQuery.id,
@@ -1776,6 +1803,7 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
         await safeDeleteMessage(chatId, callbackQuery.message.message_id);
       }
       await sendMessage(chatId, t("lang_changed", selectedLang, { langName: t(`lang_${selectedLang}`, selectedLang) }), mainKeyboard(user));
+      await saved; // Worker so'rov tugagach to'xtaydi — tanlov bazaga yozilib ulgursin.
     } else {
       await telegram("answerCallbackQuery", { callback_query_id: callbackQuery.id });
     }
@@ -6203,7 +6231,7 @@ async function maybeSendStartTerms(chatId, user) {
 
 function getStartText(user) {
   const lang = getUserLang(user.id);
-  const name = escapeHtml(user.first_name || (lang === "ru" ? "друг" : "do‘stim"));
+  const name = escapeHtml(user.first_name || ({ ru: "друг", en: "friend", id: "teman", mn: "найз" }[lang] || "do‘stim"));
   return t("start_welcome", lang, { name });
 }
 
@@ -6471,7 +6499,7 @@ const FOREIGN_COMMAND_SCOPES = ["all_private_chats", "all_group_chats", "all_cha
 // Telegram tilga mos ro'yxatni (language_code) umumiysidan ustun qo'yadi.
 // Shuning uchun ru/en uchun o'zimiz o'rnatamiz: begona yozuv qolgan bo'lsa ham,
 // ruscha/inglizcha Telegram'da eski ro'yxat chiqmaydi.
-const COMMAND_LANGS = ["ru", "en"];
+const COMMAND_LANGS = ["ru", "en", "id", "mn"];
 const COMMAND_DESCRIPTIONS = Object.freeze({
   ru: {
     start: "Перезапустить бота♻️",
@@ -6500,6 +6528,34 @@ const COMMAND_DESCRIPTIONS = Object.freeze({
     change_email: "Change account email",
     unbind: "Unlink a platform from the account",
     help: "How to use🤓",
+  },
+  id: {
+    start: "Mulai ulang bot♻️",
+    check: "Cek region dan nickname🤓",
+    fullinfo: "Info lengkap akun🤓",
+    resetpw: "Reset password🤓",
+    redeem: "Tukar kode promo🎁",
+    referral: "Undang teman🎁",
+    language: "Ganti bahasa🤓",
+    feedback: "Kirim masukan🌐",
+    device_logout: "Keluar dari semua perangkat",
+    change_email: "Ganti email akun",
+    unbind: "Lepas platform dari akun",
+    help: "Cara memakai🤓",
+  },
+  mn: {
+    start: "Ботыг дахин эхлүүлэх♻️",
+    check: "Бүс нутаг, нэр мэдэх🤓",
+    fullinfo: "Аккаунтын бүрэн мэдээлэл🤓",
+    resetpw: "Нууц үг сэргээх🤓",
+    redeem: "Промо код ашиглах🎁",
+    referral: "Найзаа урих🎁",
+    language: "Хэл солих🤓",
+    feedback: "Санал хүсэлт илгээх🌐",
+    device_logout: "Бүх төхөөрөмжөөс гарах",
+    change_email: "Аккаунтын имэйл солих",
+    unbind: "Аккаунтаас платформ салгах",
+    help: "Ашиглах заавар🤓",
   },
 });
 // Faqat adminlarning shaxsiy chatida (scope: chat) ko'rinadi.

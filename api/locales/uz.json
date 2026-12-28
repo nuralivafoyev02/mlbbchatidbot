@@ -20,7 +20,7 @@
   "help_section_full_info": "<b>2. 📋 To\u2032liq ma'lumot</b>\nAkkaunt haqidagi to\u2032liq ma'lumot (kolleksiya, statistika) telegra.ph sahifasida chiqadi.\n\n<b>Namuna:</b>\n<code>/fullinfo 1289050 10050</code>",
   "help_section_reset_pw": "<b>3. 🔐 Parolni tiklash</b>\nMoonton email yuboring — parolni tiklash xati shu manzilga keladi.\n\n<b>Namuna:</b>\n<code>/resetpw example@mail.com</code>",
   "help_section_profile": "<b>4. 👤 Profilim</b>\nAkkauntlaringizni qo\u2032shing va ularni kimlar tekshirganini ko\u2032ring — klaviaturadagi <code>👤 Profilim</code> tugmasi.",
-  "help_section_language": "<b>5. 🌐 Til almashtirish</b>\n<code>/language</code> — o\u2032zbek, rus yoki ingliz tilini tanlang.",
+  "help_section_language": "<b>5. 🌐 Til almashtirish</b>\n<code>/language</code> — o\u2032zbek, rus, ingliz, indonez yoki mo\u2032g\u2032ul tilini tanlang.",
   "help_section_feedback": "<b>6. 💬 Fikr va izoh</b>\n<code>/feedback</code> — taklif yoki shikoyat yuboring, admin javob beradi.",
   "help_section_notes": "<b>Eslatmalar:</b>\n• Faqat Account ID yuborilsa, serverni topib bo\u2032lmaydi.\n• Paket qoldig\u2032ini <code>👤 Profilim</code>dan ko\u2032rish mumkin.",
   "help_contact": "Aloqa: @{supportUsername}",
@@ -406,5 +406,9 @@
   "redeem_err_bonus_pending": "ℹ️ Sizda hali ishlatilmagan to'ldirish bonusi bor. Avval balansni to'ldiring, keyin yangi bonus kodini kiriting.",
   "redeem_err_user_not_found": "ℹ️ Avval /start ni bosing, keyin kodni qayta yuboring.",
   "redeem_err_too_many_attempts": "⏳ Juda ko'p noto'g'ri urinish. 1 soatdan keyin qayta urinib ko'ring.",
-  "redeem_err_unavailable": "⚠️ Hozir kodni tekshirib bo'lmadi. Birozdan keyin qayta urinib ko'ring."
+  "redeem_err_unavailable": "⚠️ Hozir kodni tekshirib bo'lmadi. Birozdan keyin qayta urinib ko'ring.",
+  "lang_id": "Bahasa Indonesia",
+  "lang_mn": "Монгол",
+  "btn_lang_id": "🇮🇩 Indonesia",
+  "btn_lang_mn": "🇲🇳 Монгол"
 }

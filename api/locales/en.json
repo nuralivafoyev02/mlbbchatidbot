@@ -20,7 +20,7 @@
   "help_section_full_info": "<b>2. 📋 Full account info</b>\nFull account information (collection, statistics) opens on a telegra.ph page.\n\n<b>Example:</b>\n<code>/fullinfo 1289050 10050</code>",
   "help_section_reset_pw": "<b>3. 🔐 Password reset</b>\nSend your Moonton email — a password reset email will be sent to that address.\n\n<b>Example:</b>\n<code>/resetpw example@mail.com</code>",
   "help_section_profile": "<b>4. 👤 Profile</b>\nAdd your accounts and see who checked them — the <code>👤 Profile</code> button on the keyboard.",
-  "help_section_language": "<b>5. 🌐 Change language</b>\n<code>/language</code> — choose Uzbek, Russian or English.",
+  "help_section_language": "<b>5. 🌐 Change language</b>\n<code>/language</code> — choose Uzbek, Russian, English, Indonesian or Mongolian.",
   "help_section_feedback": "<b>6. 💬 Feedback</b>\n<code>/feedback</code> — send a suggestion or complaint, the admin will reply.",
   "help_section_notes": "<b>Notes:</b>\n• If only the Account ID is sent, the server cannot be determined.\n• You can check your remaining packages in <code>👤 Profile</code>.",
   "help_contact": "Contact: @{supportUsername}",
@@ -406,5 +406,9 @@
   "redeem_err_bonus_pending": "ℹ️ You still have an unused top-up bonus. Top up your balance first, then enter a new bonus code.",
   "redeem_err_user_not_found": "ℹ️ Please press /start first, then send the code again.",
   "redeem_err_too_many_attempts": "⏳ Too many wrong attempts. Please try again in 1 hour.",
-  "redeem_err_unavailable": "⚠️ Couldn't check the code right now. Please try again a bit later."
+  "redeem_err_unavailable": "⚠️ Couldn't check the code right now. Please try again a bit later.",
+  "lang_id": "Bahasa Indonesia",
+  "lang_mn": "Монгол",
+  "btn_lang_id": "🇮🇩 Indonesia",
+  "btn_lang_mn": "🇲🇳 Монгол"
 }

@@ -433,7 +433,9 @@ function buildUiScript(page) {
       var WORDS = {
         uz: ["Tizim", "Yorug'", "Qorong'i"],
         ru: ["Система", "Светлая", "Тёмная"],
-        en: ["System", "Light", "Dark"]
+        en: ["System", "Light", "Dark"],
+        id: ["Sistem", "Terang", "Gelap"],
+        mn: ["Систем", "Цайвар", "Бараан"]
       };
       var root = document.documentElement;
       var tg = window.Telegram && window.Telegram.WebApp;
