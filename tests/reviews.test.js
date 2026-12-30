@@ -167,6 +167,8 @@ test("reviews: each finished service asks separately; rating, comment and anonym
     assert.equal((await x.rows())[0].rating, null, "begona odam baholay olmaydi");
     await x.tap("rv:1:4");
     await x.tap("rv:1:1");
+    const prompts = x.telegram.filter((c) => c.method === "sendMessage" && /Izoh qoldirmoqchi/.test(c.payload.text));
+    assert.deepEqual(prompts.map((c) => c.payload.reply_parameters?.message_id), [50], "izoh baholangan postga reply qilib, bir marta so'raladi");
     assert.equal((await x.rows())[0].rating, 4, "baho bir marta qo'yiladi");
     assert.match(x.group().at(-1), /#baho #change_email\n⭐⭐⭐⭐ @ali_uz <b>«Pochta almashtirish»<\/b> xizmatini <b>4 yulduz/);
 

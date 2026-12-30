@@ -2001,14 +2001,19 @@ async function handleReviewCallback(chatId, user, action, messageId) {
       return;
     }
 
-    const review = await reviews.saveRating(supabaseRequest, user.id, action.id, action.rating);
+    const [review, anonymous] = await Promise.all([
+      reviews.saveRating(supabaseRequest, user.id, action.id, action.rating),
+      reviews.loadAnonymous(supabaseRequest, user.id).catch(() => false),
+    ]);
     if (!review) return; // baho allaqachon qo'yilgan
 
-    const anonymous = await reviews.loadAnonymous(supabaseRequest, user.id).catch(() => false);
     rememberUserMode(user.id, `${reviews.REVIEW_MODE_PREFIX}${action.id}`);
-    await editMessageText(chatId, messageId, reviews.ratedText(lang, review.service, review.rating))
-      .catch((error) => console.error("[REVIEW_EDIT]", error.message));
-    await safeSendMessage(chatId, reviews.reviewText(lang, "ask_comment"), reviews.commentKeyboard(lang, action.id, anonymous));
+    // Izoh baholangan postning o'ziga reply bo'lib, darhol so'raladi.
+    await Promise.all([
+      editMessageText(chatId, messageId, reviews.ratedText(lang, review.service, review.rating))
+        .catch((error) => console.error("[REVIEW_EDIT]", error.message)),
+      safeSendMessage(chatId, reviews.reviewText(lang, "ask_comment"), reviews.commentKeyboard(lang, action.id, anonymous), { replyTo: messageId }),
+    ]);
     await notifyMainGroupReview(user, { service: review.service, rating: review.rating, anonymous });
   } catch (error) {
     console.error("[REVIEW_CALLBACK]", action.kind, error.message);
@@ -7764,6 +7769,10 @@ async function sendMessage(chatId, text, replyMarkup, options = {}) {
     disable_web_page_preview: !options.enableLinkPreview,
   };
 
+  if (options.replyTo) {
+    payload.reply_parameters = { message_id: options.replyTo, allow_sending_without_reply: true };
+  }
+
   if (options.enableLinkPreview && options.linkPreviewUrl) {
     payload.link_preview_options = {
       url: options.linkPreviewUrl,
@@ -7908,9 +7917,9 @@ async function postBotAdminAudit(action, body, targetUserId, actor, sourceChatId
   }
 }
 
-async function safeSendMessage(chatId, text, replyMarkup) {
+async function safeSendMessage(chatId, text, replyMarkup, options) {
   try {
-    return await sendMessage(chatId, text, replyMarkup);
+    return await sendMessage(chatId, text, replyMarkup, options);
   } catch (error) {
     // Guruh supergroup'ga aylantirilsa Telegram yangi ID'ni beradi — xabar
     // yo'qolmasligi uchun shu ID'ga qayta yuboramiz (MAIN_GROUP_ID'ni yangilash kerak).
