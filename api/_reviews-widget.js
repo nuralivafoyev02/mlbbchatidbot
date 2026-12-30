@@ -49,13 +49,14 @@ const WIDGET_CSS = `
     .rv-open.off { opacity: 0; pointer-events: none; visibility: hidden; }
     .rv-back {
       position: fixed; inset: 0; z-index: 1100; display: flex; padding: calc(16px + var(--top-space, 0px)) 16px calc(16px + var(--safe-bottom, 0px));
-      overflow-y: auto; background: var(--backdrop);
+      overflow-y: auto; background: var(--backdrop); animation: rvFade .2s ease-out both;
     }
-    .rv-dlg { width: 100%; max-width: 380px; margin: auto; padding: 18px 16px 16px; border-radius: 20px; background: var(--sheet); box-shadow: var(--shadow-pop); }
+    .rv-dlg { width: 100%; max-width: 380px; margin: auto; padding: 18px 16px 16px; border-radius: 20px; background: var(--sheet); box-shadow: var(--shadow-pop); animation: rvIn .28s var(--ease) both; }
     .rv-dlg h3 { font-size: 16px; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; text-align: center; }
     .rv-pick { display: flex; justify-content: center; gap: 2px; margin: 12px 0; }
-    .rv-pick button { width: 48px; height: 48px; border: 0; background: none; font-size: 30px; line-height: 1; color: var(--hint); }
+    .rv-pick button { width: 48px; height: 48px; border: 0; background: none; font-size: 30px; line-height: 1; color: var(--hint); transition: color .15s; }
     .rv-pick button.on { color: var(--gold); }
+    .rv-pick button.on i { display: inline-block; animation: rvStar .24s var(--ease); }
     .rv-dlg textarea {
       display: block; width: 100%; min-height: 92px; padding: 11px 13px; border: 0; border-radius: var(--r-sm); resize: none;
       background: var(--fill); color: var(--text); font-family: inherit; font-size: 16px; line-height: 1.4;
@@ -66,7 +67,15 @@ const WIDGET_CSS = `
     .rv-msg.err { color: var(--red); }
     .rv-msg:empty { display: none; }
     .rv-btns { display: flex; gap: 8px; margin-top: 14px; }
-    .rv-btns .btn { flex: 1; width: auto; margin: 0; }`;
+    .rv-btns .btn { flex: 1; width: auto; margin: 0; }
+    .rv-back.out { pointer-events: none; animation: rvFadeOut .16s ease-in both; }
+    .rv-back.out .rv-dlg { animation: rvOut .16s ease-in both; }
+    @keyframes rvFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes rvFadeOut { to { opacity: 0; } }
+    @keyframes rvIn { from { opacity: 0; transform: translateY(28px) scale(.94); } to { opacity: 1; transform: none; } }
+    @keyframes rvOut { to { opacity: 0; transform: translateY(14px) scale(.97); } }
+    @keyframes rvStar { from { transform: scale(.6); } 60% { transform: scale(1.18); } to { transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .rv-back, .rv-back.out, .rv-dlg, .rv-back.out .rv-dlg, .rv-pick button.on i { animation: none; } }`;
 
 function buildWidgetScript(service) {
   return `
@@ -82,6 +91,9 @@ function buildWidgetScript(service) {
       var loading = false;
       var openBtn = root.querySelector(".rv-open");
       var dialog = null;
+      var status = ""; // oxirgi ma'lum holat: ok | already | no_use ("" — hali noma'lum)
+      var checking = false;
+      var checkNo = 0;
 
       function words() { return TEXTS[document.documentElement.lang] || TEXTS.uz; }
       function launchToken() { try { return sessionStorage.getItem("cabinet_lt") || ""; } catch (e) { return ""; } }
@@ -137,7 +149,9 @@ function buildWidgetScript(service) {
       // ---- baholash oynasi
       function closeDialog() {
         if (!dialog) return;
-        dialog.node.remove();
+        var node = dialog.node;
+        node.classList.add("out");
+        setTimeout(function () { node.remove(); }, 170);
         document.removeEventListener("keydown", onKey);
         if (dialog.back) { try { tg.BackButton.show(); } catch (e) { /* eski mijoz */ } }
         dialog = null;
@@ -145,25 +159,58 @@ function buildWidgetScript(service) {
       }
       function onKey(e) { if (e.key === "Escape" && dialog && !dialog.busy) closeDialog(); }
 
-      function openDialog(status) {
-        var w = words();
-        var rating = 0;
+      // Baholash mumkinligi oldindan (tugma ko'ringanda) so'raladi, oyna esa
+      // javobni kutmaydi: ochiq turgan bo'lsa, ichi javobga qarab almashadi.
+      function check() {
+        if (checking) return;
+        checking = true;
+        var no = ++checkNo;
+        post("review_check").catch(function () { return { ok: false }; }).then(function (r) {
+          checking = false;
+          if (no !== checkNo || !r.ok) return; // eskirgan yoki xato — saqlashda server baribir tekshiradi
+          status = r.status;
+          if (dialog && !dialog.busy && dialog.status !== status) fillDialog();
+        });
+      }
+
+      function openDialog() {
         var node = el("div", "rv-back");
         var box = el("div", "rv-dlg");
-        var heading = el("h3", "", w.rate_title.replace("{s}", NAMES[document.documentElement.lang] || NAMES.uz));
-        heading.id = "rvTitle";
         box.setAttribute("role", "dialog");
         box.setAttribute("aria-modal", "true");
         box.setAttribute("aria-labelledby", "rvTitle");
+        node.appendChild(box);
+        // Orqaga tugmasi oyna ochiqligida xizmat jarayonini bekor qilmasin.
+        var back = Boolean(tg && tg.BackButton && tg.BackButton.isVisible);
+        dialog = { node: node, box: box, back: back, busy: false, status: "", input: null };
+        fillDialog();
+        node.addEventListener("click", function (e) {
+          if (e.target === node && dialog && !dialog.busy && !(dialog.input && dialog.input.value)) closeDialog();
+        });
+        document.body.appendChild(node);
+        document.addEventListener("keydown", onKey);
+        if (back) tg.BackButton.hide();
+        box.querySelector("button").focus({ preventScroll: true });
+      }
+
+      function fillDialog() {
+        var w = words();
+        var rating = 0;
+        var shown = dialog.status = status || "ok";
+        var box = dialog.box;
+        box.textContent = "";
+        dialog.input = null;
+        var heading = el("h3", "", w.rate_title.replace("{s}", NAMES[document.documentElement.lang] || NAMES.uz));
+        heading.id = "rvTitle";
         box.appendChild(heading);
         var message = el("div", "rv-msg");
         var buttons = el("div", "rv-btns");
-        var cancel = el("button", "btn", status === "ok" ? w.cancel : w.close);
+        var cancel = el("button", "btn", shown === "ok" ? w.cancel : w.close);
         cancel.type = "button";
         cancel.addEventListener("click", closeDialog);
         buttons.appendChild(cancel);
 
-        if (status === "ok") {
+        if (shown === "ok") {
           var pick = el("div", "rv-pick");
           var stars = [1, 2, 3, 4, 5].map(function (n) {
             var b = el("button");
@@ -183,7 +230,7 @@ function buildWidgetScript(service) {
             pick.appendChild(b);
             return b;
           });
-          var input = el("textarea");
+          var input = dialog.input = el("textarea");
           input.maxLength = 500;
           input.placeholder = w.placeholder;
           input.setAttribute("aria-label", w.placeholder);
@@ -191,8 +238,9 @@ function buildWidgetScript(service) {
           save.type = "button";
           save.disabled = true;
           save.addEventListener("click", function () {
-            if (dialog.busy) return;
+            if (!dialog || dialog.busy) return;
             dialog.busy = true;
+            checkNo += 1; // yo'ldagi tekshiruv javobi endi eskirgan
             message.textContent = "";
             save.disabled = cancel.disabled = true;
             save.classList.add("busy");
@@ -202,11 +250,13 @@ function buildWidgetScript(service) {
               save.classList.remove("busy");
               if (!r.ok) {
                 var known = r.error === "already" || r.error === "no_use";
+                if (known) status = r.error;
                 save.disabled = known;
                 message.className = "rv-msg err";
                 message.textContent = known ? w[r.error] : w.failed;
                 return;
               }
+              status = "already";
               closeDialog();
               try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) { /* eski mijoz */ }
               if (r.list) { data = r.list; draw(); }
@@ -217,33 +267,23 @@ function buildWidgetScript(service) {
           buttons.appendChild(save);
           box.appendChild(pick);
           box.appendChild(input);
-        } else message.textContent = w[status] || w.failed;
+        } else message.textContent = w[shown] || w.failed;
 
         box.appendChild(message);
         box.appendChild(buttons);
-        node.appendChild(box);
-        node.addEventListener("click", function (e) { if (e.target === node && !dialog.busy && !(input && input.value)) closeDialog(); });
-        document.body.appendChild(node);
-        document.addEventListener("keydown", onKey);
-        // Orqaga tugmasi oyna ochiqligida xizmat jarayonini bekor qilmasin.
-        var back = Boolean(tg && tg.BackButton && tg.BackButton.isVisible);
-        if (back) tg.BackButton.hide();
-        dialog = { node: node, back: back, busy: false };
-        (stars ? stars[0] : cancel).focus({ preventScroll: true });
       }
 
       openBtn.addEventListener("click", function () {
-        if (dialog || openBtn.disabled) return;
-        openBtn.disabled = true;
-        post("review_check").catch(function () { return { ok: false }; }).then(function (r) {
-          openBtn.disabled = false;
-          openDialog(r.ok ? r.status : "failed");
-        });
+        if (dialog) return;
+        openDialog();
+        if (status !== "ok") check(); // xizmat hozirgina tugagan bo'lishi mumkin
       });
       // Tugma izohlar bloki ekranda ko'ringanda chiqadi — xizmat formasini yopmaydi.
       if (window.IntersectionObserver) {
         new IntersectionObserver(function (entries) {
-          openBtn.classList.toggle("off", !entries[entries.length - 1].isIntersecting);
+          var seen = entries[entries.length - 1].isIntersecting;
+          openBtn.classList.toggle("off", !seen);
+          if (seen && !status) check();
         }, { rootMargin: "0px 0px -56px 0px" }).observe(root);
       }
 
