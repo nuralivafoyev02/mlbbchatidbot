@@ -23,7 +23,7 @@ const TEXTS = Object.freeze({
     device_logout: "Qurilmalardan chiqish",
     change_email: "Pochta almashtirish",
     unbind: "Platformani uzish",
-    invite: "Botimiz xizmat sifatini yaxshilash maqsadida o'zingiz oxirgi marta foydalangan xizmatingizni baholashingizni so'raymiz ☺️\n\nSizdan 1 daqiqa, bizdan yanada yaxshi natijalar 🤓",
+    invite: "Botimiz xizmat sifatini yaxshilash maqsadida oxirgi marta foydalangan xizmatingizni baholashingizni so'raymiz ☺️\n\nSizdan 1 daqiqa, bizdan yanada yaxshi natijalar 🤓",
     ask: "⭐ <b>«{service}» xizmatini baholang</b>\n\nQancha ko'p yulduz — shuncha yaxshi.",
     rated: "{stars}\n<b>«{service}»</b> xizmatiga <b>{rating}/5</b> baho berdingiz. Rahmat!",
     ask_comment: "💬 Izoh qoldirmoqchi bo'lsangiz, bitta xabar qilib yozing — u xizmat sahifasida ko'rinadi.",
