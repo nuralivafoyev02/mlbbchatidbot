@@ -252,6 +252,24 @@ test("reviews: rating from the mini app — one per use, only after using the se
   }
 });
 
+test("reviews: admins rate from the mini app without having used the service, as often as they like", async () => {
+  const x = await setup();
+  try {
+    process.env.ADMIN_IDS = `1,${USER}`;
+    const status = async () => (await x.api({ action: "reviews", service: "unbind" })).body.status;
+    for (const rating of [5, 3]) {
+      assert.equal(await status(), "ok");
+      const r = await x.api({ action: "review_submit", service: "unbind", rating, comment: "Admin" });
+      assert.deepEqual([r.status, r.body.status, r.body.list.items[0].rating], [200, "ok", rating]);
+    }
+    assert.equal((await x.api({ action: "review_submit", service: "unbind", rating: 6 })).status, 400);
+    process.env.ADMIN_IDS = "1";
+    assert.equal(await status(), "already", "admin bo'lmaganda cheklov joyida");
+  } finally {
+    await x.close();
+  }
+});
+
 test("reviews: switched off in the panel, nothing is asked or shown and the service still works", async () => {
   const x = await setup({ toggles: { reviews: false } });
   try {

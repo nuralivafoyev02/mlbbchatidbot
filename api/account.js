@@ -493,7 +493,7 @@ async function handleReviews(res, { config, user, body }) {
     // bosilganda hech narsa kutmaydi va ichi almashib qolmaydi.
     const [list, reviewable] = await Promise.all([
       reviews.listReviews(request, service, offset),
-      offset ? null : settle(reviews.findReviewable(request, user.id, service), "REVIEW_STATUS"),
+      offset ? null : settle(reviews.findReviewable(request, user.id, service, { unlimited: isAdminUser(user.id) }), "REVIEW_STATUS"),
     ]);
     return json(res, 200, { ok: true, ...list, ...(reviewable ? { status: reviewable.status } : {}) });
   } catch (error) {
@@ -515,7 +515,7 @@ async function handleReviewSubmit(res, { config, user, body }) {
   let result;
   try {
     who = user.first_name ? user : await loadLaunchUser(config, String(user.id));
-    result = await reviews.submitReview(request, who, service, rating, comment);
+    result = await reviews.submitReview(request, who, service, rating, comment, { unlimited: isAdminUser(user.id) });
   } catch (error) {
     console.error("[REVIEW_SUBMIT]", error?.message);
     return json(res, 502, { ok: false, error: "save_failed" });
@@ -530,7 +530,7 @@ async function handleReviewSubmit(res, { config, user, body }) {
   // Ro'yxat yangi izoh bilan qaytadi — sahifa uni darhol ko'rsatadi.
   const [list, next] = await Promise.all([
     settle(reviews.listReviews(request, service), "REVIEWS"),
-    settle(reviews.findReviewable(request, user.id, service), "REVIEW_STATUS"),
+    settle(reviews.findReviewable(request, user.id, service, { unlimited: isAdminUser(user.id) }), "REVIEW_STATUS"),
     settle(notifyGroup(), "REVIEW_GROUP"),
   ]);
   return json(res, 200, { ok: true, list, status: next?.status || "already" });

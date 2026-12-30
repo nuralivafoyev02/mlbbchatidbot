@@ -182,7 +182,8 @@ async function saveComment(request, userId, reviewId, comment) {
 // Mini App'dan baholash: har foydalanishga bitta baho. status: "ok" (id — baho
 // kutayotgan qator; null — xizmat baholash tizimidan oldin bajarilgan, qator
 // yo'q), "already" (oxirgi foydalanish baholangan), "no_use" (foydalanmagan).
-async function findReviewable(request, userId, service) {
+// unlimited (admin) — cheklovsiz: foydalanmagan bo'lsa ham, istagancha.
+async function findReviewable(request, userId, service, { unlimited = false } = {}) {
   const user = encodeURIComponent(String(userId));
   const [pending, any, used] = (await Promise.all([
     request(`/service_reviews?user_id=eq.${user}&service=eq.${service}&rating=is.null&select=id&order=id.desc&limit=1`),
@@ -191,12 +192,13 @@ async function findReviewable(request, userId, service) {
     request(`/reseller_service_events?user_id=eq.${user}&service=eq.${service}&status=eq.success&amount=not.is.null&select=id&limit=1`),
   ])).map(firstRow);
   if (pending) return { status: "ok", id: String(pending.id) };
+  if (unlimited) return { status: "ok", id: null };
   if (any) return { status: "already" };
   return used ? { status: "ok", id: null } : { status: "no_use" };
 }
 
-async function submitReview(request, user, service, rating, comment) {
-  const found = await findReviewable(request, user.id, service);
+async function submitReview(request, user, service, rating, comment, options) {
+  const found = await findReviewable(request, user.id, service, options);
   if (found.status !== "ok") return { error: found.status };
   const id = found.id || (await createReview(request, user, service));
   const review = id ? await saveRating(request, user.id, id, rating, comment) : null;
