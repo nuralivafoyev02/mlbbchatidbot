@@ -239,6 +239,45 @@ async function listReviews(request, service, offset = 0) {
   };
 }
 
+// --- Boshqaruv paneli --------------------------------------------------------
+// O'chirish — hidden=true: Mini App'da ko'rinmaydi, o'rtacha bahoga kirmaydi,
+// lekin qaytarsa bo'ladi va odam o'sha foydalanishni qayta baholay olmaydi.
+const ADMIN_FIELDS = "id,service,user_id,first_name,rating,comment,hidden,rated_at";
+const ADMIN_PAGE = 20;
+
+async function adminListReviews(request, { service = "", deleted = false, offset = 0 } = {}) {
+  const rows = await request(`/service_reviews?rating=not.is.null&hidden=eq.${deleted}${service ? `&service=eq.${service}` : ""}&select=${ADMIN_FIELDS}&order=rated_at.desc,id.desc&limit=${ADMIN_PAGE + 1}&offset=${offset}`);
+  const page = rows.slice(0, ADMIN_PAGE);
+  const ids = [...new Set(page.map((r) => String(r.user_id)))].join(",");
+  const [users, prefs] = ids
+    ? await Promise.all([
+        request(`/bot_users?user_id=in.(${ids})&select=user_id,username`),
+        request(`/service_review_prefs?user_id=in.(${ids})&anonymous=is.true&select=user_id`),
+      ])
+    : [[], []];
+  const names = new Map(users.map((u) => [String(u.user_id), u.username || ""]));
+  const anonymous = new Set(prefs.map((p) => String(p.user_id)));
+  return {
+    items: page.map((r) => ({
+      ...r,
+      id: String(r.id),
+      user_id: String(r.user_id),
+      username: names.get(String(r.user_id)) || "",
+      anonymous: anonymous.has(String(r.user_id)),
+    })),
+    hasMore: rows.length > ADMIN_PAGE,
+  };
+}
+
+// patch: { rating, comment } yoki { hidden }. Natija: { before, after } yoki null (topilmadi).
+async function adminUpdateReview(request, reviewId, patch) {
+  const where = `/service_reviews?id=eq.${reviewId}&rating=not.is.null&select=${ADMIN_FIELDS}`;
+  const before = firstRow(await request(`${where}&limit=1`));
+  if (!before) return null;
+  const after = firstRow(await request(where, { method: "PATCH", prefer: RETURN_ROW, body: patch }));
+  return after ? { before, after } : null;
+}
+
 // --- Xabarlar ---------------------------------------------------------------
 // send(params) — Telegram sendMessage: natija yoki null (rad etilgan).
 async function askForReview({ request, send, user, service, lang }) {
@@ -280,6 +319,8 @@ module.exports = {
   REVIEW_MODE_PREFIX,
   REVIEW_SERVICES,
   TEXTS,
+  adminListReviews,
+  adminUpdateReview,
   askForReview,
   buildMainGroupReviewText,
   cleanComment,

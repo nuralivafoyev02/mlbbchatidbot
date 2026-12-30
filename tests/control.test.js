@@ -127,7 +127,7 @@ test("panel: remember me, expiry, password change, removed admin and revocation"
 
 test("panel: every action needs a session, and the CSRF header", async () => {
   const backend = setup();
-  for (const action of ["overview", "toggle", "sync_menu", "servers", "stats", "sessions", "session_revoke", "logout"]) {
+  for (const action of ["overview", "toggle", "sync_menu", "servers", "stats", "reviews", "review_update", "review_delete", "review_test", "sessions", "session_revoke", "logout"]) {
     assert.equal((await send({ body: { action, bot: "beta", feature: "bot", enabled: false } })).status, 401, action);
   }
   const { cookie } = await signIn(backend);
@@ -197,6 +197,54 @@ test("panel: servers talk through a signed, expiring request", async () => {
   const stats = (await send({ cookie, body: { action: "stats", range: "week" } })).body.data;
   assert.equal(stats.series.length, 14);
   assert.equal(stats.users.total, 7);
+});
+
+test("panel: reviews are listed, edited, deleted and restored, with an audit entry for real changes only", async () => {
+  const backend = setup();
+  for (let id = 1; id <= 25; id += 1) backend.reviews.push({ id, service: id % 2 ? "unbind" : "change_email", user_id: 11, first_name: "Ali <b>", rating: 5, comment: "Zo'r", hidden: false, rated_at: "2026-12-30T10:00:00Z" });
+  const { cookie } = await signIn(backend);
+  const call = (action, body) => send({ cookie, body: { action, ...body } });
+
+  const first = (await call("reviews", {})).body.data;
+  assert.deepEqual([first.items.length, first.hasMore, first.items[0].username, first.items[0].anonymous], [20, true, "ali", true]);
+  const rest = (await call("reviews", { offset: 20 })).body.data;
+  assert.deepEqual([rest.items.length, rest.hasMore], [5, false]);
+  assert.equal((await call("reviews", { service: "unbind" })).body.data.items.length, 13);
+
+  const audits = () => backend.telegram.filter((c) => /#izoh/.test(c.body?.text || "")).map((c) => c.body.text);
+  const edited = await call("review_update", { id: "1", rating: 2, comment: " Sekin ishladi " });
+  assert.deepEqual([edited.body.data.rating, edited.body.data.comment], [2, "Sekin ishladi"]);
+  assert.match(audits()[0], /5 → <b>2<\/b>[\s\S]*Zo'r[\s\S]*Sekin ishladi/);
+  await call("review_update", { id: "1", rating: 2, comment: "Sekin ishladi" });
+  assert.equal(audits().length, 1, "o'zgarish yo'q — jurnal ham yo'q");
+  assert.equal((await call("review_update", { id: "1", rating: 2, comment: "" })).body.data.comment, null);
+
+  assert.equal((await call("review_delete", { id: "1", deleted: true })).body.data.hidden, true);
+  assert.deepEqual((await call("reviews", { deleted: true })).body.data.items.map((r) => r.id), ["1"]);
+  assert.equal((await call("review_delete", { id: "1", deleted: false })).body.data.hidden, false);
+  assert.equal(audits().length, 4);
+
+  for (const [action, bad] of [
+    ["review_update", { id: "1", rating: 6, comment: "" }], ["review_update", { id: "1", rating: "5", comment: "" }], ["review_update", { id: "1", rating: 5 }],
+    ["review_update", { id: "1", rating: 5, comment: "a".repeat(501) }], ["review_update", { id: "1&x=1", rating: 5, comment: "" }],
+    ["review_delete", { id: "1" }], ["reviews", { service: "x" }], ["reviews", { offset: -1 }], ["review_test", { bot: "x" }],
+  ]) assert.equal((await call(action, bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await call("review_delete", { id: "99", deleted: true })).status, 404);
+});
+
+test("panel: a test rating request goes only to the panel owner, from the chosen bot", async () => {
+  const backend = setup();
+  const { cookie } = await signIn(backend);
+  assert.equal((await send({ cookie, body: { action: "review_test", bot: "beta" } })).status, 200);
+  const message = backend.telegram.pop().body;
+  assert.equal(String(message.chat_id), ADMIN);
+  assert.match(JSON.stringify(message.reply_markup), /rv:1:5/);
+  assert.equal(backend.peers.length, 0);
+
+  backend.state.peer = () => new Response(JSON.stringify({ ok: true, data: { sent: true } }));
+  assert.equal((await send({ cookie, body: { action: "review_test", bot: "prod" } })).status, 200);
+  assert.equal(backend.peers[0].action, "node_review_test");
+  assert.equal((await send({ headers: { "x-panel": undefined }, body: { action: "node_review_test" } })).status, 401, "imzosiz yuborilmaydi");
 });
 
 test("panel: the page has a strict CSP and no inline handlers it would block", async () => {

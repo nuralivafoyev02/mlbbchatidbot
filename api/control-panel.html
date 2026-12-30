@@ -97,7 +97,7 @@
 
     /* Pastki tablar */
     .dock { position: fixed; left: 12px; right: 12px; bottom: calc(10px + var(--safe-bottom, 0px)); z-index: 20; max-width: 520px; margin: 0 auto; }
-    .nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+    .nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
     .nav button { display: flex; flex-direction: column; align-items: center; }
     .nav button .bi { line-height: 1; }
     .nav button.active { background: var(--accent-soft); }
@@ -110,6 +110,25 @@
     .dlg-ico { width: 48px; height: 48px; margin: 0 auto 12px; display: grid; place-items: center; font-size: 21px; }
     .dlg h3 { text-align: center; font-size: 17px; margin-bottom: 6px; }
     .dlg p { text-align: center; font-size: 13px; line-height: 1.45; color: var(--text2); margin-bottom: 14px; }
+
+    /* Izohlar */
+    .rv-services { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rv-card { padding: 12px 12px 12px 14px; margin-bottom: 8px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-card); break-inside: avoid; }
+    .rv-top { display: flex; align-items: flex-start; gap: 6px; }
+    .rv-top .icon-btn.del { color: var(--red); }
+    .rv-who { font-size: 13.5px; font-weight: 650; overflow-wrap: anywhere; }
+    .rv-meta { margin-top: 2px; font-size: 11.5px; line-height: 1.4; color: var(--text2); overflow-wrap: anywhere; }
+    .rv-stars { margin-top: 7px; font-size: 14px; letter-spacing: 2px; color: var(--gold); }
+    .rv-stars .bi-star { color: var(--hint); }
+    .rv-text { margin-top: 6px; font-size: 13.5px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+    /* Tepada turadi: klaviatura chiqqanda sakramaydi */
+    .dlg-backdrop.edit { align-items: flex-start; padding-top: calc(28px + var(--top-space, 0px)); overflow-y: auto; }
+    .rv-pick { display: flex; justify-content: center; margin: 6px 0 10px; }
+    .rv-pick button { width: 48px; height: 48px; font-size: 28px; line-height: 1; color: var(--hint); }
+    .rv-pick button.on { color: #ffb020; }
+    .dlg textarea { display: block; width: 100%; min-height: 110px; padding: 11px 13px; border: 0; border-radius: 14px; resize: none; background: var(--fill); color: var(--text); font: inherit; font-size: 16px; line-height: 1.4; }
+    .dlg textarea:focus { outline: 2px solid var(--accent); }
+    .dlg .form-err { margin: 8px 0 4px; }
 
     @media (min-width: 900px) {
       #app.wide, #head { max-width: 1040px; }
@@ -138,6 +157,7 @@
       var TABS = [
         { id: "features", icon: "toggles", label: "Funksiyalar" },
         { id: "stats", icon: "bar-chart", label: "Statistika" },
+        { id: "reviews", icon: "chat-square-heart", label: "Izohlar" },
         { id: "servers", icon: "hdd-network", label: "Serverlar" },
         { id: "settings", icon: "gear", label: "Sozlamalar" }
       ];
@@ -148,9 +168,11 @@
         code_not_sent: "Kod yuborilmadi. Avval Telegram'da botga /start yozing",
         invalid_code: "Kod noto'g'ri",
         code_expired: "Kod muddati tugagan. Qaytadan kiring",
+        review_not_found: "Izoh topilmadi. Ro'yxatni yangilang",
+        review_not_sent: "Xabar yuborilmadi. Botga /start yozilganini tekshiring",
         network: "Internet aloqasi yo'q yoki server javob bermadi"
       };
-      var state = { tab: "features", bot: "prod", data: null, range: "today", unavailable: {} };
+      var state = { tab: "features", bot: "prod", data: null, range: "today", unavailable: {}, reviews: { service: "", deleted: false } };
       try { if (localStorage.getItem("mlbb_panel_bot") === "beta") state.bot = "beta"; } catch (e) { /* xotira yopiq */ }
 
       var app = document.getElementById("app");
@@ -326,7 +348,7 @@
           if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
         });
         app.className = state.tab === "settings" ? "" : "wide";
-        ({ features: renderFeatures, stats: renderStats, servers: renderServers, settings: renderSettings })[state.tab](view);
+        ({ features: renderFeatures, stats: renderStats, reviews: renderReviews, servers: renderServers, settings: renderSettings })[state.tab](view);
       }
       function skeleton(n) { return new Array(n + 1).join('<div class="skeleton"></div>'); }
       function failState(retry) {
@@ -517,6 +539,148 @@
         bars.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") show(null); });
         bars.addEventListener("focusout", function () { show(null); });
         show(null);
+      }
+
+      // ------------------------------------------------------------ izohlar
+      var REVIEW_SERVICES = [["", "Hammasi"], ["device_logout", "Qurilmalardan chiqish"], ["change_email", "Pochta almashtirish"], ["unbind", "Platformani uzish"]];
+      function reviewService(id) { return REVIEW_SERVICES.filter(function (s) { return s[0] === id; })[0][1]; }
+      function starIcons(n) {
+        return [1, 2, 3, 4, 5].map(function (i) { return icon(i <= n ? "star-fill" : "star"); }).join("");
+      }
+
+      function renderReviews(token) {
+        var filter = state.reviews;
+        var items = [];
+        app.innerHTML = '<div class="seg rv-services" role="group" aria-label="Xizmat">' + REVIEW_SERVICES.map(function (s) {
+          return '<button data-service="' + s[0] + '" class="' + (filter.service === s[0] ? "active" : "") + '" aria-pressed="' + (filter.service === s[0]) + '">' + s[1] + "</button>";
+        }).join("") + '</div><div class="seg" role="group" aria-label="Holat">' + [[false, "Ko'rinadigan"], [true, "O'chirilgan"]].map(function (d) {
+          return '<button data-deleted="' + d[0] + '" class="' + (filter.deleted === d[0] ? "active" : "") + '" aria-pressed="' + (filter.deleted === d[0]) + '">' + d[1] + "</button>";
+        }).join("") + '</div><div class="cols" id="rvList">' + skeleton(4) + '</div><button class="btn ghost hidden" id="rvMore">Yana ko\'rsatish</button>' +
+          '<div class="section-title">Sinov</div><div class="set-group">' + state.data.bots.map(function (b) {
+            return '<button class="set-row" data-test="' + b.key + '"><span class="set-ico">' + icon("send") + '</span><span class="grow"><span class="set-title">' + esc(b.title) +
+              ' botdan baholash so\'rovi</span><div class="set-sub">@' + esc(b.username) + " sizga baholash xabarini yuboradi</div></span></button>";
+          }).join("") + "</div>";
+        var list = document.getElementById("rvList");
+        var more = document.getElementById("rvMore");
+
+        Array.prototype.forEach.call(app.querySelectorAll("[data-service]"), function (b) {
+          b.addEventListener("click", function () { filter.service = b.dataset.service; renderTab(); });
+        });
+        Array.prototype.forEach.call(app.querySelectorAll("[data-deleted]"), function (b) {
+          b.addEventListener("click", function () { filter.deleted = b.dataset.deleted === "true"; renderTab(); });
+        });
+        Array.prototype.forEach.call(app.querySelectorAll("[data-test]"), function (b) {
+          b.addEventListener("click", function () {
+            b.disabled = true;
+            api("review_test", { bot: b.dataset.test }).then(function (r) {
+              b.disabled = false;
+              toast(r.ok ? "Yuborildi, Telegram'ni oching" : errText(r.error));
+            });
+          });
+        });
+        more.addEventListener("click", load);
+        list.addEventListener("click", function (e) {
+          var b = e.target.closest("[data-act]");
+          if (!b) return;
+          var item = items.filter(function (r) { return r.id === b.dataset.id; })[0];
+          if (b.dataset.act === "edit") editReview(item, draw);
+          else if (b.dataset.act === "restore") remove(item, false);
+          else confirmDialog({
+            title: "Izohni o'chirasizmi?",
+            text: "Xizmat sahifasidan yo'qoladi va o'rtacha bahoga kirmaydi. Keyin «O'chirilgan» bo'limidan qaytarsa bo'ladi.",
+            ok: "Ha, o'chirish"
+          }).then(function (yes) { if (yes) remove(item, true); });
+        });
+        load();
+
+        function remove(item, deleted) {
+          api("review_delete", { id: item.id, deleted: deleted }).then(function (r) {
+            if (!r.ok) return toast(errText(r.error));
+            toast(deleted ? "Izoh o'chirildi" : "Izoh qaytarildi");
+            items = items.filter(function (x) { return x !== item; });
+            if (token === view) draw();
+          });
+        }
+        function load() {
+          setBusy(more, true);
+          api("reviews", { service: filter.service, deleted: filter.deleted, offset: items.length }).then(function (r) {
+            if (token !== view || !state.data) return;
+            setBusy(more, false);
+            if (!r.ok) return items.length ? toast(errText(r.error)) : failState(renderTab);
+            var known = {};
+            items.forEach(function (x) { known[x.id] = true; });
+            items = items.concat(r.data.items.filter(function (x) { return !known[x.id]; }));
+            more.classList.toggle("hidden", !r.data.hasMore);
+            draw();
+          });
+        }
+        function draw() {
+          list.innerHTML = items.map(function (r) {
+            function act(name, ic, label) {
+              return '<button class="icon-btn' + (name === "delete" ? " del" : "") + '" data-act="' + name + '" data-id="' + esc(r.id) + '" aria-label="' + label + '">' + icon(ic) + "</button>";
+            }
+            return '<div class="rv-card"><div class="rv-top"><div class="grow"><div class="rv-who">' + esc(r.first_name || "Foydalanuvchi") + (r.username ? " · @" + esc(r.username) : "") +
+              (r.anonymous ? ' <span class="pill">anonim</span>' : "") + '</div><div class="rv-meta">' + esc(reviewService(r.service)) + " · " + when(Date.parse(r.rated_at)) + " · ID " + esc(r.user_id) + "</div></div>" +
+              (r.hidden ? act("restore", "arrow-counterclockwise", "Qaytarish") : act("edit", "pencil", "Tahrirlash") + act("delete", "trash", "O'chirish")) + "</div>" +
+              '<div class="rv-stars" role="img" aria-label="5 dan ' + r.rating + '">' + starIcons(r.rating) + "</div>" + (r.comment ? '<div class="rv-text">' + esc(r.comment) + "</div>" : "") + "</div>";
+          }).join("") || '<div class="card head-sub" style="text-align:center">' + (filter.deleted ? "O'chirilgan izoh yo'q" : "Hali izoh yo'q") + "</div>";
+        }
+      }
+
+      function editReview(item, done) {
+        var root = document.getElementById("dlgRoot");
+        var before = document.activeElement;
+        var rating = item.rating;
+        var busy = false;
+        root.innerHTML = '<div class="dlg-backdrop edit"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="edT"><h3 id="edT">Izohni tahrirlash</h3><div class="rv-pick">' +
+          [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-star="' + n + '" aria-label="' + n + ' yulduz"></button>'; }).join("") +
+          '</div><textarea id="edC" maxlength="500" placeholder="Izohsiz" aria-label="Izoh"></textarea><div class="form-err" id="edE" role="alert"></div>' +
+          '<button class="btn primary" id="edS">Saqlash</button><button class="btn ghost" type="button" id="edX">Bekor qilish</button></form></div>';
+        var input = document.getElementById("edC");
+        input.value = item.comment || "";
+        function paint() {
+          Array.prototype.forEach.call(root.querySelectorAll("[data-star]"), function (b) {
+            var n = Number(b.dataset.star);
+            b.innerHTML = icon(n <= rating ? "star-fill" : "star");
+            b.classList.toggle("on", n <= rating);
+            b.setAttribute("aria-pressed", String(n === rating));
+          });
+        }
+        function close() {
+          document.removeEventListener("keydown", onKey);
+          root.innerHTML = "";
+          if (before && before.focus) before.focus();
+        }
+        function onKey(e) { if (e.key === "Escape" && !busy) close(); }
+        document.addEventListener("keydown", onKey);
+        paint();
+        root.querySelector('[data-star="' + rating + '"]').focus();
+        root.querySelector(".rv-pick").addEventListener("click", function (e) {
+          var b = e.target.closest("[data-star]");
+          if (b) { rating = Number(b.dataset.star); paint(); }
+        });
+        document.getElementById("edX").addEventListener("click", function () { if (!busy) close(); });
+        root.querySelector("form").addEventListener("submit", function (e) {
+          e.preventDefault();
+          if (busy) return;
+          busy = true;
+          var save = document.getElementById("edS");
+          setBusy(save, true);
+          api("review_update", { id: item.id, rating: rating, comment: input.value }).then(function (r) {
+            busy = false;
+            if (!state.data) return;
+            if (!r.ok) {
+              setBusy(save, false);
+              document.getElementById("edE").textContent = errText(r.error);
+              return;
+            }
+            item.rating = r.data.rating;
+            item.comment = r.data.comment;
+            close();
+            done();
+            toast("Saqlandi");
+          });
+        });
       }
 
       // ------------------------------------------------------------ serverlar

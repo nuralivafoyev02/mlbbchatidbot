@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // Umumiy boshqaruv paneli — https://admin-mlbb.nurali.uz (admin-site/ Worker'i
 // shu funksiyaga yo'naltiradi). Prod va beta botni bitta joydan boshqaradi:
-// funksiyalarni yoqish/o'chirish, holat, statistika.
+// funksiyalarni yoqish/o'chirish, holat, statistika, xizmat izohlari.
 //
 //   GET  /api/control            — sahifa (api/control-panel.html)
 //   POST /api/control {action}   — amallar; "x-panel: 1" sarlavhasi shart (CSRF)
@@ -19,6 +19,7 @@ const path = require("node:path");
 const toggles = require("./_service-toggles.js");
 const featureControl = require("./_feature-control.js");
 const adminAudit = require("./_admin-audit.js");
+const reviews = require("./_reviews.js");
 const { createControlAuth } = require("./_control-auth.js");
 const { injectTelegramShell } = require("./_tg-shell.js");
 
@@ -46,6 +47,11 @@ const PANEL_ADMIN_IDS = Object.freeze(["5081175125"]); // @vafoyev_n
 
 const auth = createControlAuth({ request: supabaseRequest, adminIds: PANEL_ADMIN_IDS, sendCode });
 let statsCache = new Map();
+const NODE_ACTIONS = Object.freeze({
+  node_status: () => nodeStatus(),
+  node_sync_menu: async () => ({ synced: await syncOwnMenu() }),
+  node_review_test: async () => ({ sent: await sendOwnReviewTest() }),
+});
 
 module.exports = async function handler(req, res) {
   try {
@@ -55,9 +61,9 @@ module.exports = async function handler(req, res) {
     const body = parseBody(req.body);
     const action = String(body.action || "");
 
-    if (action === "node_status" || action === "node_sync_menu") {
+    if (Object.hasOwn(NODE_ACTIONS, action)) {
       if (!verifyPeer(action, body)) return json(res, 401, { ok: false, error: "unauthorized" });
-      return json(res, 200, { ok: true, data: action === "node_status" ? await nodeStatus() : { synced: await syncOwnMenu() } });
+      return json(res, 200, { ok: true, data: await NODE_ACTIONS[action]() });
     }
 
     // Boshqa sayt bu sarlavhani CORS ruxsatisiz yubora olmaydi.
@@ -81,6 +87,13 @@ module.exports = async function handler(req, res) {
         return json(res, 200, { ok: true, data: { servers: await Promise.all(BOTS.map(serverStatus)), checkedAt: Date.now() } });
       case "stats":
         return json(res, 200, { ok: true, data: await stats(body.range) });
+      case "reviews":
+        return await handleReviewList(res, body);
+      case "review_update":
+      case "review_delete":
+        return await handleReviewChange(res, session, action, body);
+      case "review_test":
+        return await handleReviewTest(res, body);
       case "sessions":
         return json(res, 200, { ok: true, data: { sessions: await auth.listSessions(session.id) } });
       case "session_revoke":
@@ -137,6 +150,65 @@ async function handleToggle(res, session, body) {
   });
   if (entry) await adminAudit.sendAdminAudit({ botToken: BOT_TOKEN, chatId: adminAudit.resolveAuditChatId(env), text: entry.text });
   return json(res, 200, { ok: true, data: { bot: bot.key, feature: feature.id, enabled: body.enabled } });
+}
+
+// ---------------------------------------------------------------------------
+// Xizmat izohlari. Baza umumiy — o'zgarish ikkala botning Mini App'ida ko'rinadi.
+// ---------------------------------------------------------------------------
+async function handleReviewList(res, body) {
+  const service = String(body.service || "");
+  const offset = Number(body.offset || 0);
+  if ((service && !reviews.REVIEW_SERVICES.includes(service)) || !Number.isInteger(offset) || offset < 0 || offset > 100000) {
+    return json(res, 400, { ok: false, error: "invalid_request" });
+  }
+  return json(res, 200, { ok: true, data: await reviews.adminListReviews(supabaseRequest, { service, offset, deleted: body.deleted === true }) });
+}
+
+async function handleReviewChange(res, session, action, body) {
+  const id = String(body.id || "");
+  let patch;
+  if (action === "review_delete") {
+    patch = typeof body.deleted === "boolean" ? { hidden: body.deleted } : null;
+  } else {
+    const comment = typeof body.comment === "string" ? reviews.cleanComment(body.comment) : null;
+    const valid = Number.isInteger(body.rating) && body.rating >= 1 && body.rating <= 5 && comment !== null && comment.length <= reviews.REVIEW_COMMENT_MAX;
+    patch = valid ? { rating: body.rating, comment: comment || null } : null;
+  }
+  if (!/^\d{1,18}$/.test(id) || !patch) return json(res, 400, { ok: false, error: "invalid_request" });
+
+  const result = await reviews.adminUpdateReview(supabaseRequest, id, patch);
+  if (!result) return json(res, 404, { ok: false, error: "review_not_found" });
+  const { before, after } = result;
+  if (Object.keys(patch).some((key) => before[key] !== after[key])) {
+    const users = await soft(supabaseRequest(`/bot_users?user_id=eq.${after.user_id}&select=username&limit=1`), "review_user");
+    const entry = adminAudit.describeAdminAction(action, {
+      data: { service: reviews.reviewText("uz", after.service), before, after },
+      target: { id: after.user_id, username: users?.[0]?.username, first_name: after.first_name },
+      actor: { id: session.admin, username: session.username, first_name: session.name, via: "boshqaruv paneli" },
+    });
+    if (entry) await adminAudit.sendAdminAudit({ botToken: BOT_TOKEN, chatId: adminAudit.resolveAuditChatId(env), ...entry });
+  }
+  return json(res, 200, { ok: true, data: { id, rating: after.rating, comment: after.comment, hidden: after.hidden } });
+}
+
+// Baholash xabarini panel egasining o'ziga yuboradi — xizmat sotib olmasdan sinash uchun.
+async function sendOwnReviewTest() {
+  const id = PANEL_ADMIN_IDS[0];
+  const users = await soft(supabaseRequest(`/bot_users?user_id=eq.${id}&select=first_name,preferred_language&limit=1`), "review_test");
+  return reviews.askForReview({
+    request: supabaseRequest,
+    send: (params) => telegram("sendMessage", params),
+    user: { id, first_name: users?.[0]?.first_name },
+    service: "change_email",
+    lang: users?.[0]?.preferred_language || "uz",
+  });
+}
+
+async function handleReviewTest(res, body) {
+  const bot = findBot(body.bot);
+  if (!bot) return json(res, 400, { ok: false, error: "invalid_request" });
+  const sent = bot.id === OWN_BOT_ID ? await sendOwnReviewTest() : (await callPeer(bot, "node_review_test")).data?.sent;
+  return sent ? json(res, 200, { ok: true, data: { sent } }) : json(res, 502, { ok: false, error: "review_not_sent" });
 }
 
 // Telegram'dagi "/" menyusi o'chirilgan buyruqni ko'rsatmasin.

@@ -325,6 +325,35 @@ const DESCRIBERS = {
     };
   },
 
+  // Mijoz izohi panelda o'zgartirildi (avval → keyin), o'chirildi yoki qaytarildi.
+  review_update({ data, target }) {
+    const { service, before = {}, after = {} } = data || {};
+    const comment = (r) => (r.comment ? `«${esc(short(r.comment, 300))}»` : "izohsiz");
+    return {
+      tags: ["#izoh", "#tahrir"],
+      lines: [
+        `✏️ «${esc(service)}» xizmatidagi izoh tahrirlandi`,
+        `👤 Foydalanuvchi: ${userRef(target)}`,
+        before.rating !== after.rating ? `⭐ Baho: ${before.rating} → <b>${after.rating}</b>` : "",
+        (before.comment || "") !== (after.comment || "") ? `💬 Avval: ${comment(before)}\n💬 Keyin: ${comment(after)}` : "",
+      ],
+      userId: target && target.id,
+    };
+  },
+
+  review_delete({ data, target }) {
+    const { service, after = {} } = data || {};
+    return {
+      tags: ["#izoh", after.hidden ? "#ochirildi" : "#qaytarildi"],
+      lines: [
+        `${after.hidden ? "🗑" : "↩️"} «${esc(service)}» xizmatidagi izoh ${after.hidden ? "o'chirildi" : "qaytarildi"}`,
+        `👤 Foydalanuvchi: ${userRef(target)}`,
+        `⭐ ${after.rating}/5${after.comment ? ` · «${esc(short(after.comment, 300))}»` : ""}`,
+      ],
+      userId: target && target.id,
+    };
+  },
+
   referral_save({ data }) {
     const c = (data && data.config) || {};
     return {

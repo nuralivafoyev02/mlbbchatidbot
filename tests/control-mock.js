@@ -6,6 +6,7 @@ function createControlBackend() {
   const telegram = [];
   const peers = [];
   const state = { failDb: false, peer: null };
+  const reviews = []; // service_reviews
 
   function matches(row, params) {
     for (const [name, filter] of params) {
@@ -45,6 +46,21 @@ function createControlBackend() {
     if (url.origin !== SUPABASE) throw new Error(`unexpected fetch ${url}`);
     if (state.failDb) return respond({ message: "down" }, 500);
 
+    if (url.pathname.endsWith("/service_reviews")) {
+      if (method === "POST") {
+        const row = { id: reviews.length + 1, rating: null, comment: null, hidden: false, ...body };
+        reviews.push(row);
+        return respond([row], 201);
+      }
+      const q = url.searchParams;
+      const found = reviews.filter((r) => r.rating !== null && ["id", "service", "hidden"].every((k) => !q.has(k) || q.get(k) === `eq.${r[k]}`));
+      if (method === "PATCH") for (const row of found) Object.assign(row, body);
+      const offset = Number(q.get("offset") || 0);
+      return respond(found.map((r) => ({ ...r })).slice(offset, offset + Number(q.get("limit") || 100)));
+    }
+    if (url.pathname.endsWith("/service_review_prefs")) return respond([{ user_id: 11 }]);
+    if (url.pathname.endsWith("/bot_users") && /username|preferred_language/.test(url.searchParams.get("select"))) return respond([{ user_id: 11, username: "ali", first_name: "Ali" }]);
+
     if (!url.pathname.endsWith("/bot_settings")) {
       return respond(url.pathname.endsWith("/wallet_topups") || url.pathname.endsWith("/api_token_daily") ? [] : [{}], 200, { "content-range": "0-0/7" });
     }
@@ -64,7 +80,7 @@ function createControlBackend() {
     return respond(found);
   }
 
-  return { rows, telegram, peers, state, fetchFn };
+  return { rows, telegram, peers, reviews, state, fetchFn };
 }
 
 module.exports = { SUPABASE, createControlBackend };
