@@ -48,15 +48,26 @@ const WIDGET_CSS = `
     .rv-open:active { transform: scale(.96); }
     .rv-open.off { opacity: 0; pointer-events: none; visibility: hidden; }
     .rv-back {
-      position: fixed; inset: 0; z-index: 1100; display: flex; padding: calc(16px + var(--top-space, 0px)) 16px calc(16px + var(--safe-bottom, 0px));
+      position: fixed; inset: 0; z-index: 1100; display: flex; align-items: flex-start; padding: calc(16px + var(--top-space, 0px)) 16px calc(16px + var(--safe-bottom, 0px));
       overflow-y: auto; background: var(--backdrop); animation: rvFade .2s ease-out both;
     }
-    .rv-dlg { width: 100%; max-width: 380px; margin: auto; padding: 18px 16px 16px; border-radius: 20px; background: var(--sheet); box-shadow: var(--shadow-pop); animation: rvIn .28s var(--ease) both; }
+    .rv-dlg { width: 100%; max-width: 380px; margin: auto; padding: 18px 16px 16px; transition: transform .24s var(--ease); border-radius: 20px; background: var(--sheet); box-shadow: var(--shadow-pop); animation: rvIn .28s var(--ease) backwards; }
     .rv-dlg h3 { font-size: 16px; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; text-align: center; }
-    .rv-pick { display: flex; justify-content: center; gap: 2px; margin: 12px 0; }
-    .rv-pick button { width: 48px; height: 48px; border: 0; background: none; font-size: 30px; line-height: 1; color: var(--hint); transition: color .15s; }
+    .rv-pick { --gold: #ffb020; display: flex; justify-content: center; gap: 2px; margin: 12px 0; }
+    .rv-pick button { position: relative; width: 48px; height: 48px; border: 0; background: none; font-size: 30px; line-height: 1; color: var(--hint); transition: color .15s; -webkit-tap-highlight-color: transparent; }
+    .rv-pick button > i { display: inline-block; transition: transform .14s ease-out; }
+    .rv-pick button:active > i { transform: scale(.82); }
     .rv-pick button.on { color: var(--gold); }
-    .rv-pick button.on i { display: inline-block; animation: rvStar .24s var(--ease); }
+    .rv-pick button.pop > i { animation: rvStar .46s var(--d, 0ms) ease-out backwards; }
+    .rv-burst { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+    .rv-burst::before {
+      content: ""; position: absolute; width: 44px; height: 44px; margin: -22px; border-radius: 50%; border: 2px solid var(--gold);
+      animation: rvRing .5s var(--d, 0ms) ease-out both;
+    }
+    .rv-burst b {
+      position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--gold);
+      animation: rvSpark .6s var(--d, 0ms) ease-out both;
+    }
     .rv-dlg textarea {
       display: block; width: 100%; min-height: 92px; padding: 11px 13px; border: 0; border-radius: var(--r-sm); resize: none;
       background: var(--fill); color: var(--text); font-family: inherit; font-size: 16px; line-height: 1.4;
@@ -74,8 +85,19 @@ const WIDGET_CSS = `
     @keyframes rvFadeOut { to { opacity: 0; } }
     @keyframes rvIn { from { opacity: 0; transform: translateY(28px) scale(.94); } to { opacity: 1; transform: none; } }
     @keyframes rvOut { to { opacity: 0; transform: translateY(14px) scale(.97); } }
-    @keyframes rvStar { from { transform: scale(.6); } 60% { transform: scale(1.18); } to { transform: none; } }
-    @media (prefers-reduced-motion: reduce) { .rv-back, .rv-back.out, .rv-dlg, .rv-back.out .rv-dlg, .rv-pick button.on i { animation: none; } }`;
+    @keyframes rvStar {
+      from { transform: scale(.3) rotate(-50deg); opacity: .2; }
+      45% { transform: scale(1.32) rotate(8deg); opacity: 1; }
+      70% { transform: scale(.92) rotate(-3deg); }
+      to { transform: none; }
+    }
+    @keyframes rvRing { from { opacity: .7; transform: scale(.3); } to { opacity: 0; transform: scale(1.25); } }
+    @keyframes rvSpark {
+      from { opacity: 0; transform: rotate(var(--a)) translateY(-10px) scale(.2); }
+      35% { opacity: 1; transform: rotate(var(--a)) translateY(-22px) scale(1); }
+      to { opacity: 0; transform: rotate(var(--a)) translateY(-32px) scale(.2); }
+    }
+    @media (prefers-reduced-motion: reduce) { .rv-back, .rv-back.out, .rv-dlg, .rv-back.out .rv-dlg, .rv-pick button.pop > i { animation: none; } .rv-burst { display: none; } .rv-dlg { transition: none; } }`;
 
 function buildWidgetScript(service) {
   return `
@@ -153,11 +175,61 @@ function buildWidgetScript(service) {
         node.classList.add("out");
         setTimeout(function () { node.remove(); }, 170);
         document.removeEventListener("keydown", onKey);
+        watchViewport(false);
+        openBtn.style.visibility = "";
         if (dialog.back) { try { tg.BackButton.show(); } catch (e) { /* eski mijoz */ } }
         dialog = null;
         openBtn.focus({ preventScroll: true });
       }
       function onKey(e) { if (e.key === "Escape" && dialog && !dialog.busy) closeDialog(); }
+
+      // ---- klaviatura: oyna boshidanoq klaviatura egallamaydigan joyda turadi va
+      // balandligi muzlatiladi, shuning uchun klaviatura chiqqanda sakramaydi.
+      // Baribir to'silsa (kichik ekran), kerakli masofaga silliq suriladi.
+      function placeDialog() {
+        var box = dialog.box;
+        var full = Math.max(window.innerHeight, (tg && tg.viewportStableHeight) || 0);
+        dialog.width = window.innerWidth;
+        dialog.node.style.bottom = "auto";
+        dialog.node.style.height = full + "px";
+        if (!dialog.input) return; // yozadigan joyi yo'q — markazda
+        var pad = parseFloat(getComputedStyle(dialog.node).paddingTop) || 0;
+        box.style.marginTop = Math.max(0, Math.round((full * 0.56 - pad - box.offsetHeight) / 2)) + "px";
+      }
+      var frame = 0;
+      function onViewport() {
+        if (frame) return;
+        frame = requestAnimationFrame(function () {
+          frame = 0;
+          if (!dialog) return;
+          if (window.innerWidth !== dialog.width) placeDialog(); // ekran burildi
+          var vv = window.visualViewport;
+          var top = vv ? vv.offsetTop : 0;
+          var bottom = Math.min(window.innerHeight, vv ? top + vv.height : Infinity, (tg && tg.viewportHeight) || Infinity);
+          var pad = parseFloat(getComputedStyle(dialog.node).paddingTop) || 0;
+          var y = dialog.box.offsetTop - dialog.node.scrollTop; // transformsiz joyi
+          var shift = Math.min(0, bottom - 8 - y - dialog.box.offsetHeight);
+          shift = Math.max(shift, top + pad - 8 - y);
+          dialog.box.style.transform = shift ? "translateY(" + Math.round(shift) + "px)" : "";
+        });
+      }
+      function watchViewport(on) {
+        var vv = window.visualViewport;
+        var act = on ? "addEventListener" : "removeEventListener";
+        window[act]("resize", onViewport);
+        if (vv) { vv[act]("resize", onViewport); vv[act]("scroll", onViewport); }
+        try { tg[on ? "onEvent" : "offEvent"]("viewportChanged", onViewport); } catch (e) { /* eski mijoz */ }
+      }
+
+      // Tanlangan yulduz atrofidagi halqa va uchqunlar.
+      function burst(button, delay) {
+        var node = el("span", "rv-burst");
+        node.setAttribute("aria-hidden", "true");
+        node.style.setProperty("--d", delay + "ms");
+        for (var i = 0; i < 8; i += 1) node.appendChild(el("b")).style.setProperty("--a", i * 45 + "deg");
+        button.appendChild(node);
+        setTimeout(function () { node.remove(); }, delay + 650);
+      }
 
       function openDialog() {
         var node = el("div", "rv-back");
@@ -174,6 +246,9 @@ function buildWidgetScript(service) {
           if (e.target === node && dialog && !dialog.busy && !(dialog.input && dialog.input.value)) closeDialog();
         });
         document.body.appendChild(node);
+        placeDialog();
+        watchViewport(true);
+        openBtn.style.visibility = "hidden"; // klaviatura uni ham ko'tarib yurmasin
         document.addEventListener("keydown", onKey);
         if (back) tg.BackButton.hide();
         box.querySelector("button").focus({ preventScroll: true });
@@ -202,12 +277,20 @@ function buildWidgetScript(service) {
             b.setAttribute("aria-label", w.stars.replace("{n}", n));
             b.appendChild(el("i", "bi bi-star"));
             b.addEventListener("click", function () {
+              var from = n > rating ? rating : n - 1; // yangi yongan yulduzlar ketma-ket sakraydi
               rating = n;
               save.disabled = false;
               stars.forEach(function (x, i) {
+                x.classList.remove("pop");
                 x.classList.toggle("on", i < n);
                 x.setAttribute("aria-pressed", String(i + 1 === n));
                 x.firstChild.className = "bi " + (i < n ? "bi-star-fill" : "bi-star");
+                if (i < from || i >= n) return;
+                var delay = (i - from) * 55;
+                void x.offsetWidth; // animatsiya qayta boshlansin
+                x.style.setProperty("--d", delay + "ms");
+                x.classList.add("pop");
+                if (i === n - 1 || n === 5) burst(x, delay + 120);
               });
               try { tg.HapticFeedback.selectionChanged(); } catch (e) { /* eski mijoz */ }
             });
