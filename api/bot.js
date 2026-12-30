@@ -972,8 +972,8 @@ async function handleMessage(message, updateMeta = {}) {
       void deleteFmUpload(fmPriceToken).catch(() => {});
     }
 
-    // Xizmat bahosidan keyin izoh kutilmoqda.
-    const reviewId = reviews.parseReviewMode(userMode);
+    // Xizmat bahosidan keyin izoh kutilmoqda (yoki izoh so'roviga reply qilindi).
+    const reviewId = reviews.parseReviewReply(message) || reviews.parseReviewMode(userMode);
     if (reviewId && updateMeta.updateType === "message" && (await handleReviewComment(chatId, user, reviewId, text))) {
       return;
     }

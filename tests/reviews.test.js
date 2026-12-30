@@ -139,7 +139,7 @@ async function setup({ toggles = null } = {}) {
   return {
     db, telegram, used,
     tap: (data, id = USER) => update({ callback_query: { id: "c", from: { ...from, id }, message: { message_id: 50, chat: { id, type: "private" } }, data } }),
-    say: (text) => update({ message: { message_id: seq, chat: { id: USER, type: "private" }, from, text } }),
+    say: (text, extra) => update({ message: { message_id: seq, chat: { id: USER, type: "private" }, from, text, ...extra } }),
     api: async (body) => { const r = res(); await account({ method: "POST", headers: {}, query: {}, body: { initData: initData(), ...body } }, r); return { status: r.statusCode, body: JSON.parse(r.body) }; },
     group: () => telegram.filter((c) => c.method === "sendMessage" && String(c.payload.chat_id) === GROUP).map((c) => c.payload.text),
     rows: async () => (await db.query("select * from service_reviews order by id")).rows,
@@ -167,7 +167,7 @@ test("reviews: each finished service asks separately; rating, comment and anonym
     assert.equal((await x.rows())[0].rating, null, "begona odam baholay olmaydi");
     await x.tap("rv:1:4");
     await x.tap("rv:1:1");
-    const prompts = x.telegram.filter((c) => c.method === "sendMessage" && /Izoh qoldirmoqchi/.test(c.payload.text));
+    const prompts = x.telegram.filter((c) => c.method === "sendMessage" && /Shu xabarga reply qilib izoh/.test(c.payload.text));
     assert.deepEqual(prompts.map((c) => c.payload.reply_parameters?.message_id), [50], "izoh baholangan postga reply qilib, bir marta so'raladi");
     assert.equal((await x.rows())[0].rating, 4, "baho bir marta qo'yiladi");
     assert.match(x.group().at(-1), /#baho #change_email\n⭐⭐⭐⭐ @ali_uz <b>«Pochta almashtirish»<\/b> xizmatini <b>4 yulduz/);
@@ -216,6 +216,13 @@ test("reviews: commands, menu buttons and IDs are not comments; a long comment i
     assert.equal(x.telegram.at(-1).method, "deleteMessage");
     await x.say("bu izoh emas");
     assert.equal((await x.rows())[4].comment, null);
+
+    // Rejim yopilgan (yoki muddati o'tgan) bo'lsa ham so'rovning o'ziga reply — izoh.
+    const reply_to_message = { message_id: 60, reply_markup: reviews.commentKeyboard("uz", "5", false) };
+    await x.say("kechikkan izoh", { reply_to_message });
+    assert.equal((await x.rows())[4].comment, "kechikkan izoh");
+    await x.say("ikkinchi marta", { reply_to_message });
+    assert.equal((await x.rows())[4].comment, "kechikkan izoh", "izoh bir marta yoziladi");
   } finally {
     await x.close();
   }

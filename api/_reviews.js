@@ -26,7 +26,7 @@ const TEXTS = Object.freeze({
     invite: "Botimiz xizmat sifatini yaxshilash maqsadida oxirgi marta foydalangan xizmatingizni baholashingizni so'raymiz ☺️\n\nSizdan 1 daqiqa, bizdan yanada yaxshi natijalar 🤓",
     ask: "⭐ <b>«{service}» xizmatini baholang</b>\n\nQancha ko'p yulduz — shuncha yaxshi.",
     rated: "{stars}\n<b>«{service}»</b> xizmatiga <b>{rating}/5</b> baho berdingiz. Rahmat!",
-    ask_comment: "💬 Izoh qoldirmoqchi bo'lsangiz, bitta xabar qilib yozing — u xizmat sahifasida ko'rinadi.",
+    ask_comment: "💬 Shu xabarga reply qilib izoh yozib ketsangiz xursand bo'lamiz.",
     skip: "O'tkazib yuborish",
     anon_on: "🙈 Anonim: yoqilgan",
     anon_off: "👤 Anonim: o'chirilgan",
@@ -41,7 +41,7 @@ const TEXTS = Object.freeze({
     invite: "Чтобы сделать сервис нашего бота лучше, просим вас оценить услугу, которой вы пользовались в последний раз ☺️\n\nС вас 1 минута, с нас ещё лучшие результаты 🤓",
     ask: "⭐ <b>Оцените услугу «{service}»</b>\n\nЧем больше звёзд, тем лучше.",
     rated: "{stars}\nВы оценили услугу <b>«{service}»</b> на <b>{rating}/5</b>. Спасибо!",
-    ask_comment: "💬 Если хотите оставить отзыв, напишите его одним сообщением — он появится на странице услуги.",
+    ask_comment: "💬 Будем рады, если вы ответите на это сообщение и оставите отзыв.",
     skip: "Пропустить",
     anon_on: "🙈 Анонимно: вкл",
     anon_off: "👤 Анонимно: выкл",
@@ -56,7 +56,7 @@ const TEXTS = Object.freeze({
     invite: "To make our bot better, we'd like to ask you to rate the service you used last ☺️\n\n1 minute from you, even better results from us 🤓",
     ask: "⭐ <b>Rate the “{service}” service</b>\n\nMore stars means better.",
     rated: "{stars}\nYou rated <b>“{service}”</b> <b>{rating}/5</b>. Thank you!",
-    ask_comment: "💬 To leave a comment, send it as one message. It will appear on the service page.",
+    ask_comment: "💬 We'd be happy if you reply to this message with a comment.",
     skip: "Skip",
     anon_on: "🙈 Anonymous: on",
     anon_off: "👤 Anonymous: off",
@@ -71,7 +71,7 @@ const TEXTS = Object.freeze({
     invite: "Untuk meningkatkan kualitas layanan bot kami, mohon beri nilai layanan yang terakhir kamu gunakan ☺️\n\n1 menit darimu, hasil yang lebih baik dari kami 🤓",
     ask: "⭐ <b>Beri nilai layanan “{service}”</b>\n\nMakin banyak bintang, makin bagus.",
     rated: "{stars}\nKamu memberi <b>“{service}”</b> nilai <b>{rating}/5</b>. Terima kasih!",
-    ask_comment: "💬 Kalau mau memberi komentar, tulis dalam satu pesan. Komentar akan tampil di halaman layanan.",
+    ask_comment: "💬 Kami akan senang kalau kamu membalas pesan ini dengan komentar.",
     skip: "Lewati",
     anon_on: "🙈 Anonim: aktif",
     anon_off: "👤 Anonim: nonaktif",
@@ -86,7 +86,7 @@ const TEXTS = Object.freeze({
     invite: "Ботынхоо үйлчилгээг сайжруулахын тулд таны хамгийн сүүлд ашигласан үйлчилгээг үнэлж өгөхийг хүсэж байна ☺️\n\nТанаас 1 минут, биднээс улам сайн үр дүн 🤓",
     ask: "⭐ <b>«{service}» үйлчилгээг үнэлнэ үү</b>\n\nОд олон байх тусам сайн.",
     rated: "{stars}\nТа <b>«{service}»</b> үйлчилгээг <b>{rating}/5</b> гэж үнэллээ. Баярлалаа!",
-    ask_comment: "💬 Сэтгэгдэл үлдээх бол нэг мессежээр бичээрэй. Энэ нь үйлчилгээний хуудсанд харагдана.",
+    ask_comment: "💬 Энэ мессежид хариулж сэтгэгдлээ бичвэл бид баяртай байх болно.",
     skip: "Алгасах",
     anon_on: "🙈 Нэргүй: асаалттай",
     anon_off: "👤 Нэргүй: унтраалттай",
@@ -135,6 +135,13 @@ function parseReviewCallback(data) {
 
 function parseReviewMode(mode) {
   return /^rvc:(\d{1,18})$/.exec(String(mode || ""))?.[1] || null;
+}
+
+// Izoh so'rovining o'ziga reply: tugmasidagi raqamdan qaysi baho ekani ma'lum —
+// rejim muddati (15 daqiqa) o'tgan bo'lsa ham izoh qabul qilinadi.
+function parseReviewReply(message) {
+  const buttons = message?.reply_to_message?.reply_markup?.inline_keyboard?.flat() || [];
+  return buttons.map((b) => parseReviewCallback(b.callback_data)).find((a) => a?.kind === "anonymous")?.id || null;
 }
 
 // Izoh hammaga ko'rinadi: ichida yozilgan email yashiriladi.
@@ -362,6 +369,7 @@ module.exports = {
   looksLikeComment,
   parseReviewCallback,
   parseReviewMode,
+  parseReviewReply,
   ratedText,
   ratingKeyboard,
   reviewText,
