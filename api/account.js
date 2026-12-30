@@ -105,6 +105,8 @@ const ACTION_FEATURES = Object.freeze({
   buy_limit: "shop_limits",
   topup_create: "topup",
   reviews: "reviews",
+  review_check: "reviews",
+  review_submit: "reviews",
 });
 // Butun bot o'chirilganda ham ishlaydi (pul va boshlangan jarayonlar).
 const ALWAYS_ON_ACTIONS = new Set(["topup_check", "topup_cancel", "wallet", "logout", "avatar", "set_lang", "set_review_anonymous", "device_logout", "change_email", "unbind", "dl_bootstrap", "ce_bootstrap", "ub_bootstrap"]);
@@ -219,6 +221,10 @@ module.exports = async function handler(req, res) {
       // Xizmat sahifasi pastidagi izohlar (api/_reviews-widget.js).
       case "reviews":
         return await handleReviews(res, ctx);
+      case "review_check":
+        return await handleReviewCheck(res, ctx);
+      case "review_submit":
+        return await handleReviewSubmit(res, ctx);
       // Kabinet → Sozlamalar: "Anonim izoh".
       case "set_review_anonymous":
         return await handleSetReviewAnonymous(res, ctx);
@@ -491,6 +497,51 @@ async function handleReviews(res, { config, body }) {
     console.error("[REVIEWS_LIST]", error?.message);
     return json(res, 503, { ok: false, error: "reviews_unavailable" });
   }
+}
+
+// "Baholash" tugmasi bosildi: baholash mumkinmi (ok | already | no_use).
+async function handleReviewCheck(res, { config, user, body }) {
+  const service = String(body.service || "");
+  if (!reviews.REVIEW_SERVICES.includes(service)) return json(res, 400, { ok: false, error: "invalid_input" });
+  try {
+    const { status } = await reviews.findReviewable(storeRequest(config), user.id, service);
+    return json(res, 200, { ok: true, status });
+  } catch (error) {
+    console.error("[REVIEW_CHECK]", error?.message);
+    return json(res, 503, { ok: false, error: "reviews_unavailable" });
+  }
+}
+
+async function handleReviewSubmit(res, { config, user, body }) {
+  const service = String(body.service || "");
+  const rating = Number(body.rating);
+  const comment = reviews.cleanComment(typeof body.comment === "string" ? body.comment : "");
+  if (!reviews.REVIEW_SERVICES.includes(service) || !Number.isInteger(rating) || rating < 1 || rating > 5 || comment.length > reviews.REVIEW_COMMENT_MAX) {
+    return json(res, 400, { ok: false, error: "invalid_input" });
+  }
+  const request = storeRequest(config);
+  let who;
+  let result;
+  try {
+    who = user.first_name ? user : await loadLaunchUser(config, String(user.id));
+    result = await reviews.submitReview(request, who, service, rating, comment);
+  } catch (error) {
+    console.error("[REVIEW_SUBMIT]", error?.message);
+    return json(res, 502, { ok: false, error: "save_failed" });
+  }
+  if (result.error) return json(res, 409, { ok: false, error: result.error });
+
+  const notifyGroup = async () => {
+    const anonymous = await reviews.loadAnonymous(request, user.id).catch(() => false);
+    const notifier = createShopNotifier({ botToken: config.botToken, requestFn: request });
+    await notifier.notifyMainGroup(reviews.buildMainGroupReviewText(who, { service, rating, comment, anonymous, together: true }), user.id);
+  };
+  // Ro'yxat yangi izoh bilan qaytadi — sahifa uni darhol ko'rsatadi.
+  const [list] = await Promise.all([
+    settle(reviews.listReviews(request, service), "REVIEWS"),
+    settle(notifyGroup(), "REVIEW_GROUP"),
+  ]);
+  return json(res, 200, { ok: true, list });
 }
 
 async function handleSetReviewAnonymous(res, { config, user, body }) {

@@ -78,6 +78,7 @@ test("reviews sql: newest first, one service only, hidden and unrated stay out, 
 async function setup({ toggles = null } = {}) {
   const db = await createDb();
   const telegram = [];
+  const used = new Set(); // jurnalda yakunlangan xizmatlar: "eq.<xizmat>"
   const original = global.fetch;
   const reply = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
   const lit = (v) => (v === null ? "null" : `'${String(v).replace(/'/g, "''")}'`);
@@ -99,9 +100,10 @@ async function setup({ toggles = null } = {}) {
         ? `insert into ${table} (${keys}) values (${keys.map((k) => lit(body[k]))}) ${table.endsWith("prefs") ? "on conflict (user_id) do update set anonymous = excluded.anonymous" : ""} returning *`
         : options.method === "PATCH"
           ? `update ${table} set ${keys.map((k) => `${k} = ${lit(body[k])}`)} where ${where(parsed.searchParams)} returning *`
-          : `select * from ${table} where ${where(parsed.searchParams)}`;
+          : `select * from ${table} where ${where(parsed.searchParams)} ${parsed.searchParams.get("order") ? "order by id desc" : ""}`;
       return reply((await db.query(sql)).rows);
     }
+    if (table === "reseller_service_events" && options.method !== "POST") return reply(used.has(parsed.searchParams.get("service")) ? [{ id: 1 }] : []);
     if (table === "rpc/service_reviews_list") {
       return reply((await db.query("select service_reviews_list($1, $2, $3) as r", [body.p_service, body.p_limit, body.p_offset])).rows[0].r);
     }
@@ -135,7 +137,7 @@ async function setup({ toggles = null } = {}) {
     return params.toString();
   };
   return {
-    db, telegram,
+    db, telegram, used,
     tap: (data, id = USER) => update({ callback_query: { id: "c", from: { ...from, id }, message: { message_id: 50, chat: { id, type: "private" } }, data } }),
     say: (text) => update({ message: { message_id: seq, chat: { id: USER, type: "private" }, from, text } }),
     api: async (body) => { const r = res(); await account({ method: "POST", headers: {}, query: {}, body: { initData: initData(), ...body } }, r); return { status: r.statusCode, body: JSON.parse(r.body) }; },
@@ -217,6 +219,37 @@ test("reviews: commands, menu buttons and IDs are not comments; a long comment i
   }
 });
 
+test("reviews: rating from the mini app — one per use, only after using the service, listed at once", async () => {
+  const x = await setup();
+  try {
+    const check = async () => (await x.api({ action: "review_check", service: "unbind" })).body.status;
+    const submit = (extra) => x.api({ action: "review_submit", service: "unbind", rating: 5, comment: "Ajoyib", ...extra });
+    assert.equal(await check(), "no_use");
+    assert.deepEqual([(await submit()).status, (await submit()).body.error], [409, "no_use"]);
+    for (const bad of [{ rating: 0 }, { rating: 6 }, { rating: 4.5 }, { rating: "x" }, { comment: "a".repeat(501) }, { service: "x" }]) assert.equal((await submit(bad)).status, 400);
+    assert.equal((await x.rows()).length, 0);
+
+    // Baholash tizimidan oldin foydalangan odam — bitta baho.
+    x.used.add("eq.unbind");
+    assert.equal(await check(), "ok");
+    const saved = await submit();
+    assert.deepEqual([saved.status, saved.body.list.count, saved.body.list.items[0].comment, saved.body.list.items[0].name], [200, 1, "Ajoyib", "Ali <b>"]);
+    assert.equal(x.group().length, 1, "guruhga bitta xabar");
+    assert.match(x.group()[0], /#baho #izoh #unbind\n⭐{5} @ali_uz[\s\S]*<blockquote>Ajoyib/);
+    assert.equal(await check(), "already");
+    assert.equal((await submit()).body.error, "already");
+
+    // Yangi foydalanish — kutayotgan qator to'ldiriladi, botdagi tugma endi ishlamaydi.
+    await x.db.query("insert into service_reviews (service, user_id) values ('unbind', $1)", [USER]);
+    const second = await submit({ rating: 2, comment: "" });
+    assert.deepEqual([second.body.list.count, second.body.list.items[0].rating], [2, 2]);
+    await x.tap("rv:2:5");
+    assert.deepEqual((await x.rows()).map((r) => r.rating), [5, 2]);
+  } finally {
+    await x.close();
+  }
+});
+
 test("reviews: switched off in the panel, nothing is asked or shown and the service still works", async () => {
   const x = await setup({ toggles: { reviews: false } });
   try {
@@ -224,7 +257,7 @@ test("reviews: switched off in the panel, nothing is asked or shown and the serv
     const done = await x.api({ action: "change_email", step: "confirm", session: start.body.session, code: "123456", email: "old@gmail.com" });
     assert.equal(done.status, 200);
     assert.equal((await x.rows()).length, 0);
-    assert.equal((await x.api({ action: "reviews", service: "change_email" })).status, 503);
+    for (const action of ["reviews", "review_check", "review_submit"]) assert.equal((await x.api({ action, service: "change_email", rating: 5 })).status, 503);
     assert.equal((await x.api({ action: "cabinet" })).body.reviewAnonymous, null);
   } finally {
     await x.close();

@@ -4,7 +4,8 @@
 // 1. Xizmat muvaffaqiyatli tugadi → api/account.js askForReview(): qator
 //    yoziladi va bot chatiga 1–5 yulduzli tugmalar boradi.
 // 2. Baho, izoh va anonimlik tugmalari → api/bot.js (handleReviewCallback).
-// 3. Izohlar xizmat Mini App'ining pastida ko'rinadi (api/_reviews-widget.js).
+// 3. Izohlar xizmat Mini App'ining pastida ko'rinadi (api/_reviews-widget.js);
+//    o'sha yerdagi "Baholash" tugmasi ham baho qo'yadi (submitReview).
 //
 // Har bir foydalanish — alohida qator. 038 qo'llanmagan bo'lsa qator yozilmaydi
 // va hech narsa so'ralmaydi: xizmatning o'zi bunga bog'liq emas.
@@ -162,11 +163,11 @@ async function createReview(request, user, service) {
 }
 
 // Faqat o'ziniki va faqat bir marta: aks holda null.
-async function saveRating(request, userId, reviewId, rating) {
+async function saveRating(request, userId, reviewId, rating, comment = "") {
   return firstRow(await request(`/service_reviews?id=eq.${reviewId}&user_id=eq.${encodeURIComponent(String(userId))}&rating=is.null&select=id,service,rating`, {
     method: "PATCH",
     prefer: RETURN_ROW,
-    body: { rating, rated_at: new Date().toISOString() },
+    body: { rating, rated_at: new Date().toISOString(), ...(comment ? { comment } : {}) },
   }));
 }
 
@@ -176,6 +177,27 @@ async function saveComment(request, userId, reviewId, comment) {
     prefer: RETURN_ROW,
     body: { comment },
   }));
+}
+
+// Mini App'dan baholash: har foydalanishga bitta baho. status: "ok" (id — baho
+// kutayotgan qator; null — xizmat baholash tizimidan oldin bajarilgan, qator
+// yo'q), "already" (oxirgi foydalanish baholangan), "no_use" (foydalanmagan).
+async function findReviewable(request, userId, service) {
+  const user = encodeURIComponent(String(userId));
+  const pending = firstRow(await request(`/service_reviews?user_id=eq.${user}&service=eq.${service}&rating=is.null&select=id&order=id.desc&limit=1`));
+  if (pending) return { status: "ok", id: String(pending.id) };
+  if (firstRow(await request(`/service_reviews?user_id=eq.${user}&service=eq.${service}&select=id&limit=1`))) return { status: "already" };
+  // amount faqat pul yechilgan (yakunlangan) bosqichda yoziladi.
+  const used = firstRow(await request(`/reseller_service_events?user_id=eq.${user}&service=eq.${service}&status=eq.success&amount=not.is.null&select=id&limit=1`));
+  return used ? { status: "ok", id: null } : { status: "no_use" };
+}
+
+async function submitReview(request, user, service, rating, comment) {
+  const found = await findReviewable(request, user.id, service);
+  if (found.status !== "ok") return { error: found.status };
+  const id = found.id || (await createReview(request, user, service));
+  const review = id ? await saveRating(request, user.id, id, rating, comment) : null;
+  return review ? { review } : { error: "already" };
 }
 
 async function loadAnonymous(request, userId) {
@@ -232,14 +254,15 @@ function ratedText(lang, service, rating) {
 }
 
 // Asosiy guruhga: kim qaysi xizmatni necha yulduzga baholadi / nima yozdi.
-function buildMainGroupReviewText(user, { service, rating, comment = "", anonymous = false }) {
+function buildMainGroupReviewText(user, { service, rating, comment = "", anonymous = false, together = false }) {
   const mention = user.username
     ? `@${escapeHtml(user.username)}`
     : `<a href="tg://user?id=${escapeHtml(user.id)}">${escapeHtml(user.first_name || "Foydalanuvchi")}</a>`;
   const name = `<b>«${escapeHtml(reviewText("uz", service))}»</b>`;
   return [
-    comment ? `#izoh #${service}` : `#baho #${service}`,
-    comment
+    // together — baho va izoh bir vaqtda (Mini App'dagi oyna).
+    together && comment ? `#baho #izoh #${service}` : comment ? `#izoh #${service}` : `#baho #${service}`,
+    comment && !together
       ? `💬 ${mention} ${name} xizmatiga izoh yozdi (${rating}/5):`
       : `${starsOf(rating)} ${mention} ${name} xizmatini <b>${rating} yulduz</b>ga baholadi.`,
     comment ? `<blockquote>${escapeHtml(comment)}</blockquote>` : "",
@@ -257,6 +280,7 @@ module.exports = {
   cleanComment,
   commentKeyboard,
   createReview,
+  findReviewable,
   listReviews,
   loadAnonymous,
   looksLikeComment,
@@ -268,4 +292,5 @@ module.exports = {
   saveAnonymous,
   saveComment,
   saveRating,
+  submitReview,
 };
