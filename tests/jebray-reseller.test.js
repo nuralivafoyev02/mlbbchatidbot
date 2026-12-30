@@ -182,5 +182,9 @@ test("Jebray history asks for the maximum and reports failures without throwing"
   assert.deepEqual(calls, [["https://api.jebray.com/reseller/v1/history?limit=50", "k"]]);
   assert.deepEqual(ok, { ok: true, history: [{ endpoint: "logout" }] });
   assert.deepEqual(await requestResellerHistory({ apiKey: "k", fetchImpl: async () => jsonResponse({ success: false }, 429) }), { ok: false, reason: "http_429" });
+  await requestResellerHistory({ apiKey: "k", endpoint: "unbind_confirm", fetchImpl: async (url) => {
+    assert.equal(url, "https://api.jebray.com/reseller/v1/history?limit=50&endpoint=unbind_confirm");
+    return jsonResponse({ success: true, history: [] });
+  } });
   assert.deepEqual(await requestResellerHistory({ apiKey: "" }), { ok: false, reason: "not_configured" });
 });

@@ -592,7 +592,7 @@ async function requestResellerHistory(options = {}) {
   const timer = setTimeout(() => controller.abort(), 8000);
 
   try {
-    const response = await fetchImpl(`${baseUrl}${HISTORY_PATH}?limit=${HISTORY_LIMIT}`, {
+    const response = await fetchImpl(`${baseUrl}${HISTORY_PATH}?limit=${HISTORY_LIMIT}${options.endpoint ? `&endpoint=${encodeURIComponent(options.endpoint)}` : ""}`, {
       method: "GET",
       headers: { Accept: "application/json", "X-API-Key": apiKey },
       signal: controller.signal,
@@ -612,6 +612,7 @@ async function requestResellerHistory(options = {}) {
 }
 
 module.exports = {
+  HISTORY_LIMIT,
   CHANGE_EMAIL_STEPS,
   requestResellerHistory,
   requestResellerAccount,

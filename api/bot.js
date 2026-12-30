@@ -1848,7 +1848,7 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
       return;
     }
 
-    const history = await jebrayReseller.requestResellerHistory();
+    const history = await loadJebrayLedger();
     await sendOrEditAdminMessage(
       chatId,
       callbackQuery.message?.message_id,
@@ -7203,75 +7203,156 @@ function getJebrayStatsLines(jebray, actions = null) {
   ];
 }
 
-const JEBRAY_HISTORY_LABELS = Object.freeze({
-  logout: "Qurilmadan chiqish",
-  changeemail: "Email almashtirish",
-  unbind_login_send_otp: "Uzish: kirish kodi",
-  unbind_login_verify_otp: "Uzish: kirish tasdig'i",
-  unbind_send_otp: "Uzish: kod yuborish",
-  unbind_confirm: "Uzish: yakunlash",
-  unbind_cancel: "Uzish: bekor qilish",
-  check: "Check",
-  cekban: "Ban tekshiruv",
-  find: "Nik bo'yicha qidiruv",
-  "cek-bind": "Bind tekshiruv",
-  "reset-pw": "Parol tiklash",
+// Tarix = Jebray balansining harakati. Faqat pul yechilgan amallar olinadi;
+// kim foydalangani reseller_service_events jurnalidan (034) topiladi.
+const JEBRAY_LEDGER_SERVICES = Object.freeze({
+  logout: { service: "device_logout", label: "📱 Qurilmadan chiqish" },
+  changeemail: { service: "change_email", label: "📧 Email almashtirish" },
+  unbind_confirm: { service: "unbind", label: "🔗 Platformani uzish" },
 });
+const JEBRAY_LEDGER_MAX_ROWS = 20;
+// Jebray vaqti-vaqti bilan 850 Rp kabi mayda summa qo'shadi — bu to'ldirish emas.
+const JEBRAY_LEDGER_SMALL_TOPUP = 5000;
+// Provayder daqiqagacha aniqlikda yozadi, bizning jurnal esa javobdan keyin.
+const JEBRAY_LEDGER_MATCH_MS = 3 * 60 * 1000;
 
-// Telegram chegarasi 4096 belgi; sarlavha va sanalar uchun joy qoldiriladi.
-const JEBRAY_HISTORY_MAX_CHARS = 3900;
-
-// Provayder vaqti WIB (UTC+7), "YYYY-MM-DD HH:MM" → Toshkent (UTC+5).
-function jebrayHistoryTime(value) {
+// "YYYY-MM-DD HH:MM", WIB (UTC+7).
+function parseJebrayTime(value) {
   const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(String(value || ""));
-  const formatted = match ? formatTashkentDateTime(`${match[1]}T${match[2]}:00+07:00`) : "";
-  const [date, time] = formatted.split(" ");
-  return formatted ? { date, time } : { date: "Sana noma'lum", time: clipText(String(value || "—"), 20) };
+  return match ? Date.parse(`${match[1]}T${match[2]}:00+07:00`) : NaN;
 }
 
-function getJebrayHistoryText(result, now = Date.now()) {
+async function loadJebrayLedger() {
+  const [account, ...results] = await Promise.all([
+    jebrayReseller.requestResellerAccount({ timeoutMs: 8000 }),
+    ...Object.keys(JEBRAY_LEDGER_SERVICES).map((endpoint) => jebrayReseller.requestResellerHistory({ endpoint })),
+  ]);
+  // Bittasi yetishmasa ham balans zanjiri noto'g'ri chiqadi.
+  const failed = [account, ...results].find((result) => !result?.ok);
+  if (failed) return { ok: false, reason: failed.reason };
+
+  const histories = results.map((result) => result.history);
+  const oldest = Math.min(...histories.flat().map((row) => parseJebrayTime(row.created_at)).filter(Number.isFinite));
+  let journal = null;
+  if (Number.isFinite(oldest)) {
+    const since = encodeURIComponent(new Date(oldest - JEBRAY_LEDGER_MATCH_MS).toISOString());
+    journal = await supabaseRequest(
+      `/reseller_service_events?select=service,user_id,username,first_name,created_at&status=eq.success&amount=not.is.null&created_at=gte.${since}&order=id.desc&limit=500`
+    ).catch((error) => {
+      recordError("jebray_ledger_journal_failed", error.message);
+      return null;
+    });
+  }
+
+  return { ok: true, balance: account.balance, rows: buildJebrayLedger(histories, account.balance, journal), journalMissing: !Array.isArray(journal) };
+}
+
+// Eskidan yangiga: { kind: "use" | "topup" | "other", at, amount, balance, ... }
+function buildJebrayLedger(histories, currentBalance, journal) {
+  // Ro'yxat to'lib kelgan bo'lsa undan eskisi ko'rinmaydi — zanjir faqat
+  // hamma xizmat bo'yicha to'liq davrdan boshlanadi.
+  let horizon = -Infinity;
+  const entries = [];
+  for (const history of histories) {
+    const parsed = history
+      .map((row) => ({
+        endpoint: row.endpoint,
+        at: parseJebrayTime(row.created_at),
+        cost: row.status === "success" ? Number(row.cost) || 0 : 0,
+        balance: row.balance_after === null || row.balance_after === undefined ? NaN : Number(row.balance_after),
+      }))
+      .filter((row) => Number.isFinite(row.at) && Number.isFinite(row.balance));
+    if (history.length >= jebrayReseller.HISTORY_LIMIT && parsed.length) {
+      horizon = Math.max(horizon, Math.min(...parsed.map((row) => row.at)));
+    }
+    entries.push(...parsed);
+  }
+
+  // Bir daqiqa ichida: yechilgandan keyin balans kamayadi, demak kattasi oldin.
+  const ordered = entries.filter((row) => row.at >= horizon).sort((a, b) => a.at - b.at || b.balance - a.balance);
+  const unused = (Array.isArray(journal) ? journal : []).map((row) => ({ ...row, at: Date.parse(row.created_at) }));
+  const takeUser = (service, at) => {
+    let best = null;
+    for (const row of unused) {
+      const gap = Math.abs(row.at - at);
+      if (row.service === service && gap <= JEBRAY_LEDGER_MATCH_MS && (!best || gap < Math.abs(best.at - at))) best = row;
+    }
+    if (best) unused.splice(unused.indexOf(best), 1);
+    return best;
+  };
+
+  const rows = [];
+  let previous = null;
+  const addGap = (before, at) => {
+    if (previous === null || before === previous) return;
+    rows.push({ kind: before > previous ? "topup" : "other", at, amount: Math.abs(before - previous), balance: before });
+  };
+  for (const entry of ordered) {
+    addGap(entry.balance + entry.cost, entry.at);
+    if (entry.cost > 0) {
+      const service = JEBRAY_LEDGER_SERVICES[entry.endpoint];
+      rows.push({
+        kind: "use",
+        at: entry.at,
+        amount: entry.cost,
+        balance: entry.balance,
+        label: service?.label || String(entry.endpoint || "?"),
+        user: service ? takeUser(service.service, entry.at) : null,
+      });
+    }
+    previous = entry.balance;
+  }
+  if (currentBalance !== null && Number.isFinite(Number(currentBalance))) addGap(Number(currentBalance), null);
+
+  return rows;
+}
+
+function getJebrayHistoryText(ledger, now = Date.now()) {
   // Soniyali vaqt: yangi yozuv bo'lmasa ham "Yangilash" postni o'zgartiradi.
   const clock = new Date(now + 5 * 60 * 60 * 1000).toISOString().slice(11, 19);
-  const title = `📋 <b>Jebray API tarixi</b>\n🕒 Yangilandi: ${clock}`;
+  const title = `📋 <b>Jebray balansi tarixi</b> (Rp)\n🕒 Yangilandi: ${clock}`;
 
-  if (!result?.ok) {
+  if (!ledger?.ok) {
     return [title, blockquoteLines([
-      result?.reason === "not_configured"
+      ledger?.reason === "not_configured"
         ? "JEBRAY_RESELLER_API_KEY sozlanmagan"
-        : `❗ Tarix olinmadi (${escapeHtml(result?.reason || "noma'lum")})`,
+        : `❗ Tarix olinmadi (${escapeHtml(ledger?.reason || "noma'lum")})`,
     ])].join("\n\n");
   }
-  if (!result.history.length) return [title, blockquoteLines(["Hali so'rovlar yo'q"])].join("\n\n");
 
+  const money = formatStatsNumber;
+  const rows = ledger.rows.slice(-JEBRAY_LEDGER_MAX_ROWS);
   const days = [];
-  let shown = 0;
-  let spent = 0;
-  let used = 0;
+  for (const row of rows) {
+    const [date, time] = row.at === null ? ["Hozir", ""] : formatTashkentDateTime(new Date(row.at).toISOString()).split(" ");
+    if (days.at(-1)?.date !== date) days.push({ date, items: [] });
+    const items = days.at(-1).items;
 
-  for (const entry of result.history) {
-    const { date, time } = jebrayHistoryTime(entry.created_at);
-    const status = String(entry.status || "");
-    const icon = status === "success" ? "✅" : status === "failed" ? "❌" : `❔ ${clipText(status || "?", 20)}`;
-    const name = JEBRAY_HISTORY_LABELS[entry.endpoint] || clipText(String(entry.endpoint || "?"), 40);
-    const cost = Number(entry.cost) || 0;
-    const known = entry.balance_after !== null && entry.balance_after !== undefined && Number.isFinite(Number(entry.balance_after));
-    const plain = `${icon} ${time} ${name}${cost ? ` · −${formatStatsNumber(cost)}` : ""} · ${known ? formatStatsNumber(entry.balance_after) : "—"}`;
-    const newDay = days.at(-1)?.date !== date;
-
-    used += plain.length + 1 + (newDay ? date.length + 3 : 0);
-    if (used > JEBRAY_HISTORY_MAX_CHARS - 200) break;
-
-    if (newDay) days.push({ date, lines: [] });
-    days.at(-1).lines.push(cost ? `<b>${escapeHtml(plain)}</b>` : escapeHtml(plain));
-    shown += 1;
-    spent += cost;
+    if (row.kind === "use") {
+      const user = row.user;
+      const name = !user
+        ? "foydalanuvchi noma'lum"
+        : user.username
+          ? `@${escapeHtml(clipText(user.username, 32))}`
+          : `${escapeHtml(clipText(user.first_name || "Ismsiz", 24))} (<code>${escapeHtml(String(user.user_id))}</code>)`;
+      items.push(`${escapeHtml(clipText(row.label, 40))} · ${time}\n${name}\n−${money(row.amount)} → qoldi <b>${money(row.balance)}</b>`);
+    } else if (row.kind === "topup" && row.amount < JEBRAY_LEDGER_SMALL_TOPUP) {
+      items.push(`➕ Mayda tushum +${money(row.amount)} → <b>${money(row.balance)}</b>`);
+    } else if (row.kind === "topup") {
+      items.push(`➕ <b>To'ldirildi</b>${time ? ` · ${time} gacha` : ""}\n+${money(row.amount)} → bo'ldi <b>${money(row.balance)}</b>`);
+    } else {
+      items.push(`➖ Boshqa xarajat${time ? ` · ${time} gacha` : ""}\n−${money(row.amount)} → qoldi <b>${money(row.balance)}</b>`);
+    }
   }
 
   return [
-    `${title}\nOxirgi ${shown} ta so'rov · sarflangan: <b>Rp ${formatStatsNumber(spent)}</b>`,
-    ...days.map((day) => blockquoteLines([`🗓 <b>${day.date}</b>`, ...day.lines])),
-    "<i>Qator: vaqt (Toshkent), amal, yechilgan pul, qolgan balans (Rp)</i>",
-  ].join("\n\n");
+    title,
+    ...(days.length
+      ? days.map((day) => `<blockquote>🗓 <b>${day.date}</b>\n\n${day.items.join("\n\n")}</blockquote>`)
+      : [blockquoteLines(["Hali pul yechilmagan"])]),
+    ledger.journalMissing && rows.length ? "⚠️ Xizmatlar jurnali o'qilmadi, foydalanuvchilar ko'rsatilmadi" : "",
+    ledger.balance === null ? "" : `💰 Hozirgi balans: <b>Rp ${money(ledger.balance)}</b>`,
+  ].filter(Boolean).join("\n\n");
 }
 
 function getFeatureTotalsLines(data = {}) {
@@ -10125,7 +10206,9 @@ module.exports.__private = {
   getFailedLookupText,
   getResultText,
   getStatsText,
+  buildJebrayLedger,
   getJebrayHistoryText,
+  loadJebrayLedger,
   statsHistoryKeyboard,
   statsRefreshKeyboard,
   getStatsTextAsync,

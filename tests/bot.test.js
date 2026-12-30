@@ -29,6 +29,7 @@ const {
   getFullInfoPromptText,
   getResultText,
   getStatsText,
+  buildJebrayLedger,
   getJebrayHistoryText,
   statsHistoryKeyboard,
   statsRefreshKeyboard,
@@ -4622,33 +4623,61 @@ test("profile: account_owner_notify string resolves in all langs", () => {
   assert.ok(t("account_owner_notify", "en", { checker: "@tester", accountId: "123", zoneId: "5000" }).includes("@tester"));
 });
 
-test("stats history: button swaps with back, every field shown, fits one message", () => {
+test("stats history: button swaps with back and stays", () => {
   const callbacks = (keyboard) => keyboard.inline_keyboard.flat().map((button) => button.callback_data);
   assert.deepEqual(callbacks(statsRefreshKeyboard("uz")), ["stats_history", "stats"]);
   assert.deepEqual(callbacks(statsHistoryKeyboard("uz")), ["stats", "stats_history"]);
+});
 
-  const text = getJebrayHistoryText({ ok: true, history: [
-    { endpoint: "unbind_confirm", status: "success", cost: 10000, balance_after: 40619, created_at: "2026-12-30 20:05" },
-    { endpoint: "changeemail", status: "failed", cost: 0, balance_after: 50619, created_at: "2026-12-30 01:30" },
-    { endpoint: "<new>", status: "pending", cost: 0, balance_after: null, created_at: "bad" },
-  ] });
-  assert.match(text, /30\.12\.2026/);
-  assert.match(text, /✅ 18:05 Uzish: yakunlash · −10 000 · 40 619/);
-  // 01:30 WIB — Toshkentda oldingi kun.
-  assert.match(text, /29\.12\.2026[^]*❌ 23:30 Email almashtirish · 50 619/);
-  assert.match(text, /❔ pending bad &lt;new&gt; · —/);
+test("stats history: paid uses and top-ups lead to the current balance", () => {
+  const row = (endpoint, cost, balance_after, created_at, status = "success") => ({ endpoint, status, cost, balance_after, created_at });
+  // Jebray yangisidan eskisiga beradi, vaqt WIB.
+  const histories = [
+    [row("logout", 25000, 75000, "2026-12-28 20:00")],
+    [
+      row("changeemail", 25000, 140000, "2026-12-30 01:30"),
+      row("changeemail", 0, 165000, "2026-12-30 01:29"),
+      row("changeemail", 0, 165000, "2026-12-30 01:20", "failed"),
+    ],
+    [row("unbind_confirm", 10000, 65000, "2026-12-28 20:00")],
+  ];
+  const journal = [
+    { service: "change_email", user_id: "7", username: null, first_name: "<Ali>", created_at: "2026-12-29T18:30:20Z" },
+    { service: "device_logout", user_id: "5", username: "vali", created_at: "2026-12-28T13:00:40Z" },
+    { service: "unbind", user_id: "6", username: "late", created_at: "2026-12-28T14:00:00Z" },
+  ];
+  const rows = buildJebrayLedger(histories, 150000, journal);
+  assert.deepEqual(rows.map((r) => [r.kind, r.amount, r.balance, r.user?.user_id || null]), [
+    ["use", 25000, 75000, "5"],
+    ["use", 10000, 65000, null],
+    ["topup", 100000, 165000, null],
+    ["use", 25000, 140000, "7"],
+    ["topup", 10000, 150000, null],
+  ]);
 
-  const row = { endpoint: "unbind_login_verify_otp", status: "success", cost: 1000000, balance_after: 100000000, created_at: "2026-12-30 20:05" };
-  const plain = (value) => value.replace(/<[^>]+>/g, "").length;
-  const daily = Array.from({ length: 50 }, (_, i) => ({ ...row, created_at: `2026-${String(1 + (i % 12)).padStart(2, "0")}-10 20:05` }));
-  assert.ok(plain(getJebrayHistoryText({ ok: true, history: daily })) <= 4096);
-  assert.ok(plain(getJebrayHistoryText({ ok: true, history: Array(50).fill({ ...row, endpoint: "x".repeat(90) }) })) <= 4096);
+  const text = getJebrayHistoryText({ ok: true, balance: 150000, rows });
+  assert.match(text, /28\.12\.2026[^]*Qurilmadan chiqish · 18:00\n@vali\n−25 000 → qoldi <b>75 000/);
+  assert.match(text, /foydalanuvchi noma'lum/);
+  assert.match(text, /To'ldirildi<\/b> · 23:20 gacha\n\+100 000 → bo'ldi <b>165 000/);
+  assert.match(getJebrayHistoryText({ ok: true, balance: 1, rows: [{ kind: "topup", at: null, amount: 850, balance: 900 }] }), /Mayda tushum \+850 → <b>900/);
+  assert.match(text, /&lt;Ali&gt; \(<code>7<\/code>\)/);
+  assert.match(text, /Hozirgi balans: <b>Rp 150 000<\/b>$/);
+  assert.equal(buildJebrayLedger([[row("logout", 25000, 50000, "2026-12-28 20:00")]], 40000, null).at(-1).kind, "other");
+});
 
-  // Yangi yozuv bo'lmasa ham yangilash ko'rinadi.
+test("stats history: chain starts where every service list is complete, fits one message", () => {
+  const stamp = (day, minute) => `2026-12-${String(day).padStart(2, "0")} 10:${String(minute).padStart(2, "0")}`;
+  const full = Array.from({ length: 50 }, (_, i) => ({ endpoint: "logout", status: "success", cost: 25000, balance_after: 100000000 + i * 25000, created_at: stamp(20, 59 - i) }));
+  const old = [{ endpoint: "unbind_confirm", status: "success", cost: 10000, balance_after: 5, created_at: stamp(1, 1) }];
+  const journal = full.map((entry, i) => ({ service: "device_logout", user_id: String(1e12 + i), first_name: "x".repeat(60), created_at: entry.created_at.replace(" ", "T") + ":00+07:00" }));
+  const rows = buildJebrayLedger([full, [], old], 100000000, journal);
+  assert.equal(rows.length, 50);
+  assert.ok(rows.every((r) => r.kind === "use" && r.user));
+  assert.ok(getJebrayHistoryText({ ok: true, balance: 1, rows }).replace(/<[^>]+>/g, "").length <= 4096);
+
   const at = Date.parse("2026-12-30T13:05:09Z");
-  assert.match(getJebrayHistoryText({ ok: true, history: [row] }, at), /Yangilandi: 18:05:09/);
-  assert.notEqual(getJebrayHistoryText({ ok: true, history: [row] }, at), getJebrayHistoryText({ ok: true, history: [row] }, at + 1000));
-
+  const empty = { ok: true, balance: 0, rows: [] };
+  assert.match(getJebrayHistoryText(empty, at), /Yangilandi: 18:05:09[^]*Hali pul yechilmagan/);
+  assert.notEqual(getJebrayHistoryText(empty, at), getJebrayHistoryText(empty, at + 1000));
   assert.match(getJebrayHistoryText({ ok: false, reason: "timeout" }), /timeout/);
-  assert.match(getJebrayHistoryText({ ok: true, history: [] }), /Hali so'rovlar yo'q/);
 });
