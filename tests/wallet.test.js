@@ -365,6 +365,14 @@ test("wallet admin: requires login; refund / manual topup / adjust call the RPCs
       if (options.method === "POST") {
         const setting = JSON.parse(options.body);
         settings.set(setting.key, setting.value);
+        payload = [setting];
+      } else if (options.method === "PATCH") {
+        const query = new URL(href).searchParams;
+        const key = query.get("key").replace(/^eq\./, "");
+        if (`eq.${JSON.stringify(settings.get(key))}` === query.get("value")) {
+          settings.set(key, JSON.parse(options.body).value);
+          payload = [{ value: settings.get(key) }];
+        }
       } else {
         const key = new URL(href).searchParams.get("key").replace(/^eq\./, "");
         const value = settings.get(key);

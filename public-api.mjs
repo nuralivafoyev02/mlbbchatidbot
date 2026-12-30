@@ -22,6 +22,7 @@
 
 import { createGuardCollector } from "./api-guard.mjs";
 import { MONITOR_RUNNER_NAME } from "./webhook-monitor.mjs";
+import serviceToggles from "./api/_service-toggles.js";
 
 const API_PREFIX = "/v1";
 const DEFAULT_LOOKUP_URL = "https://api.isan.eu.org/nickname/ml";
@@ -134,6 +135,10 @@ export async function handlePublicApi(request, env = {}, ctx) {
     const body = { ok: false, error: auth.error };
     if (auth.status !== 503) body.message = TOKEN_HINT;
     return reply(auth.status || 401, body, startedAt);
+  }
+
+  if (!(await isApiEnabled(env, ctx))) {
+    return reply(503, { ok: false, error: "service_paused", message: `API vaqtincha o'chirilgan. Aloqa: Telegram ${CONTACT}` }, startedAt, { "retry-after": "60" });
   }
 
   const allowed = await withinRateLimit(env, `tok:${auth.id}`);
@@ -310,6 +315,35 @@ export function serverType(zoneId, env = {}) {
 
   const advanced = ranges.some(([from, to = from]) => zone >= Math.min(from, to) && zone <= Math.max(from, to));
   return advanced ? "Advanced Server" : "Original Server";
+}
+
+// ---------------------------------------------------------------------------
+// Boshqaruv panelidagi o'chirgich (public_api). RAM'da 10 s: 5 soniyadan keyin
+// fonda yangilanadi, 10 soniyadan eskisi ishlatilmaydi — o'chirish ko'pi bilan
+// 10 soniyada amal qiladi. Baza javob bermasa — oxirgi holat (bo'lmasa yoqilgan).
+// ---------------------------------------------------------------------------
+const TOGGLE_SOFT_MS = 5000;
+const TOGGLE_HARD_MS = 10000;
+let apiToggle = { enabled: true, at: 0, refresh: null };
+
+async function isApiEnabled(env, ctx) {
+  const age = Date.now() - apiToggle.at;
+  if (age < TOGGLE_SOFT_MS) return apiToggle.enabled;
+  if (!apiToggle.refresh) {
+    const key = serviceToggles.serviceTogglesKey(env.TELEGRAM_BOT_TOKEN);
+    const task = serviceToggles.readServiceToggles((path) => supabase(env, path), key)
+      .then((value) => { apiToggle.enabled = serviceToggles.normalizeServiceToggles(value).public_api; })
+      .catch((error) => console.error("[PUBLIC_API_TOGGLE]", error?.message || error))
+      .finally(() => { apiToggle.at = Date.now(); apiToggle.refresh = null; });
+    apiToggle.refresh = task;
+  }
+  if (age < TOGGLE_HARD_MS) {
+    waitUntil(ctx, apiToggle.refresh);
+    return apiToggle.enabled;
+  }
+  // Boshqa so'rov boshlagan o'qish bekor bo'lib qolsa ham abadiy kutilmaydi.
+  if ((await waitAtMost(apiToggle.refresh.then(() => true), INFLIGHT_WAIT_MS)) === null) apiToggle.refresh = null;
+  return apiToggle.enabled;
 }
 
 // ---------------------------------------------------------------------------
@@ -648,4 +682,5 @@ export function resetPublicApiState() {
   lastUsageFlushAt = 0;
   statsRpcDisabledUntil = 0;
   guardFlushPending = false;
+  apiToggle = { enabled: true, at: 0, refresh: null };
 }

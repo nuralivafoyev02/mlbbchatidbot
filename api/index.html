@@ -3899,6 +3899,11 @@
         <div id="setHome">
           <div class="v2-group-label">Bot</div>
           <div class="v2-list">
+            <button type="button" class="v2-row" onclick="openSettingsPage('features')">
+              <span class="v2-row-icon green"><i class="bi bi-toggles"></i></span>
+              <span class="v2-row-body"><span class="v2-row-title">Funksiyalar</span><span class="v2-row-sub">Bot funksiyalarini yoqish va o'chirish</span></span>
+              <i class="bi bi-chevron-right v2-row-chev"></i>
+            </button>
             <button type="button" class="v2-row" onclick="openSettingsPage('limits')">
               <span class="v2-row-icon violet"><i class="bi bi-sliders"></i></span>
               <span class="v2-row-body"><span class="v2-row-title">Default limitlar</span><span class="v2-row-sub" id="setSumLimits">…</span></span>
@@ -3932,6 +3937,13 @@
         <div class="shop-title-row set-page-head" id="setPageHead" hidden>
           <button class="shop-back" onclick="closeSettingsPage()" aria-label="Orqaga"><i class="bi bi-chevron-left"></i></button>
           <h2 id="setPageTitle"></h2>
+        </div>
+        <div class="card collapsible set-page" data-set-page="features">
+          <button type="button" class="collapse-head" onclick="toggleSettingsCard(this)" aria-expanded="false">
+            <span class="collapse-title"><i class="bi bi-toggles"></i>Funksiyalar</span>
+            <i class="bi bi-chevron-down collapse-chevron"></i>
+          </button>
+          <div class="collapse-body"><div class="collapse-inner"><div id="featureList"></div></div></div>
         </div>
         <div class="card collapsible set-page" data-set-page="limits">
           <button type="button" class="collapse-head" onclick="toggleSettingsCard(this)" aria-expanded="false">
@@ -4976,7 +4988,7 @@
         else if (currentTab === "Users") loadUsers(true);
         else if (currentTab === "Shop") switchTab("Shop");
         else if (currentTab === "Api") loadApiSection();
-        else if (currentTab === "Settings") { loadSettings(); loadMandatorySettings(); loadCabinetGroups(); }
+        else if (currentTab === "Settings") { loadSettings(); loadMandatorySettings(); loadCabinetGroups(); if (featuresPageOpen()) loadFeatures(); }
       }
       window.refreshCurrentTab = refreshCurrentTab;
 
@@ -5533,7 +5545,7 @@
       window.toggleSettingsCard = toggleSettingsCard;
 
       // Sozlamalar: ro'yxat → alohida sahifa (kartalar o'sha, faqat bittasi ko'rinadi).
-      var SETTINGS_PAGE_TITLES = { limits: "Default limitlar", mandatory: "Majburiy guruh / kanal", admins: "Adminlar", cabinet: "Kabinet guruhlari" };
+      var SETTINGS_PAGE_TITLES = { features: "Funksiyalar", limits: "Default limitlar", mandatory: "Majburiy guruh / kanal", admins: "Adminlar", cabinet: "Kabinet guruhlari" };
       function openSettingsPage(key) {
         hapticLight();
         var sec = document.getElementById("secSettings");
@@ -5548,8 +5560,57 @@
         });
         var content = document.getElementById("content");
         if (content) content.scrollTop = 0;
+        if (key === "features") loadFeatures();
       }
       window.openSettingsPage = openSettingsPage;
+
+      // Funksiyalar — umumiy panel (admin-mlbb.nurali.uz) bilan bir xil kalitlar.
+      function featuresPageOpen() {
+        return currentTab === "Settings" && Boolean(document.querySelector('.set-page.page-on[data-set-page="features"]'));
+      }
+      var featureSaves = 0;
+      function loadFeatures(silent) {
+        var box = document.getElementById("featureList");
+        if (!silent) box.innerHTML = '<div class="v2-row-sub" style="padding:14px 0">Yuklanmoqda…</div>';
+        api("features_get").then(function (r) {
+          if (featureSaves) return;
+          if (!r.ok) {
+            if (!silent) box.innerHTML = '<div class="v2-row-sub" style="padding:14px 0">Holatni o\'qib bo\'lmadi. "Yangilash"ni bosing.</div>';
+            return;
+          }
+          box.innerHTML = r.data.groups.map(function (g) {
+            return '<div class="v2-group-label">' + esc(g.title) + "</div>" + r.data.features.filter(function (f) { return f.group === g.id; }).map(function (f) {
+              return '<label class="v2-row" style="padding-left:0;padding-right:0"><span class="v2-row-icon blue"><i class="bi bi-' + esc(f.icon) + '"></i></span>' +
+                '<span class="v2-row-body"><span class="v2-row-title">' + esc(f.title) + '</span><span class="v2-row-sub" style="white-space:normal">' + esc(f.desc) + (f.shared ? " · ikkala bot uchun umumiy" : "") + "</span></span>" +
+                '<span class="switch"><input type="checkbox" data-feature="' + esc(f.id) + '"' + (f.danger ? ' data-danger="1"' : "") + (r.data.states[f.id] ? " checked" : "") + '><span class="slider"></span></span></label>';
+            }).join("");
+          }).join("");
+          box.querySelectorAll("[data-feature]").forEach(function (input) {
+            input.addEventListener("change", function () { saveFeature(input); });
+          });
+        });
+      }
+      function saveFeature(input) {
+        var enabled = input.checked;
+        if (input.getAttribute("data-danger") && !enabled && !window.confirm("Bot adminlardan boshqa hammaga to'xtaydi. O'chirasizmi?")) {
+          input.checked = true;
+          return;
+        }
+        input.disabled = true;
+        featureSaves += 1;
+        api("feature_toggle", { feature: input.getAttribute("data-feature"), enabled: enabled }).then(function (r) {
+          featureSaves -= 1;
+          input.disabled = false;
+          if (r.ok) {
+            showToast(r.data.title + (enabled ? " yoqildi" : " o'chirildi"), "success");
+            if (r.data.feature === "mandatory") loadMandatorySettings();
+          } else {
+            input.checked = !enabled;
+            showToast(r.message || "Saqlab bo'lmadi", "error");
+          }
+        });
+      }
+      setInterval(function () { if (!document.hidden && !featureSaves && featuresPageOpen()) loadFeatures(true); }, 15000);
 
       function closeSettingsPage() {
         hapticLight();

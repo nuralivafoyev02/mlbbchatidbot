@@ -313,6 +313,18 @@ const DESCRIBERS = {
     };
   },
 
+  // Funksiyalar (boshqaruv paneli yoki admin panel): body.bot — qaysi bot.
+  feature_toggle({ body, data }) {
+    const d = data || {};
+    return {
+      tags: ["#funksiya", d.enabled ? "#yoqildi" : "#ochirildi"],
+      lines: [
+        `🎛 ${esc(d.title || body.feature)} ${onOff(d.enabled)}`,
+        `🤖 Bot: <b>${d.shared ? "ikkala bot" : esc(d.botLabel || "—")}</b>`,
+      ],
+    };
+  },
+
   referral_save({ data }) {
     const c = (data && data.config) || {};
     return {

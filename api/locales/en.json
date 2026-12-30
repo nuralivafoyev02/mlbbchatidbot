@@ -373,6 +373,7 @@
   "svc_ub_intro": "🔗 <b>Unlink a platform from the account</b>\n\nA platform linked to your Moonton account (Google, Facebook, TikTok, Apple, VK, Telegram, WhatsApp or Game Center) will be unlinked. After that it can no longer be used to sign in.\n\n<b>How it works:</b>\n1. Open the Mini App with the button below and enter the account's Moonton email — a login code is sent to it (no password needed).\n2. Enter the login code — the list of linked platforms appears.\n3. Choose a platform — an unlink code arrives by email.\n4. Enter the unlink code — the platform is unlinked.\n\nThe price is per platform. You can unlink several in a row.\n\n🔒 Enter codes only in the Mini App — never send them in the chat.",
   "svc_open_ub": "🔗 Unlink platform",
   "svc_paused": "⏸ This service is temporarily unavailable and will be back soon.",
+  "bot_paused": "⏸ The bot is under maintenance and will be back soon.",
   "svc_price_line": "💰 Price: <b>{price}</b> — from your bot balance, charged only on success.",
   "svc_balance_line": "💳 Your balance: <b>{balance}</b>",
   "svc_ready": "✅ Your balance is enough — tap the button below to start.",

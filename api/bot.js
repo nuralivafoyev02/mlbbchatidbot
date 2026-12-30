@@ -700,6 +700,57 @@ async function handleBlockedUserUpdate(update, options = {}) {
   return true;
 }
 
+// ---------------------------------------------------------------------------
+// Funksiya kalitlari (boshqaruv paneli va admin panel → Funksiyalar). Panelda
+// o'chirilgani shu zahoti amal qilishi uchun holat har bir update'da bazadan
+// o'qiladi; 2 soniyalik xotira faqat ketma-ket kelgan xabarlar uchun. O'qish til
+// so'rovi bilan parallel ketadi. Baza javob bermasa — oxirgi ma'lum holat.
+// ---------------------------------------------------------------------------
+const FEATURE_TOGGLES_TTL_MS = 2000;
+const FEATURE_TOGGLES_RETRY_MS = 5000;
+stats.features ||= { state: null, fetchedAt: 0, failedAt: 0, refresh: null };
+
+function loadFeatureToggles({ fresh = false } = {}) {
+  const store = stats.features;
+  const now = Date.now();
+  // fresh — boshlangan (balki eskirgan) o'qishni kutib, yangisini boshlaydi.
+  if (store.refresh) return fresh ? store.refresh.then(() => loadFeatureToggles({ fresh: true })) : store.refresh;
+  if (!isSupabaseConfigured() || isSupabaseAuthTemporarilyDisabled()) return Promise.resolve();
+  if (!fresh && (now - store.fetchedAt < FEATURE_TOGGLES_TTL_MS || now - store.failedAt < FEATURE_TOGGLES_RETRY_MS)) {
+    return Promise.resolve();
+  }
+  const task = (async () => {
+    try {
+      store.state = serviceToggles.normalizeServiceToggles(await serviceToggles.readServiceToggles(supabaseRequest, SERVICE_TOGGLES_KEY));
+      store.fetchedAt = Date.now();
+    } catch (error) {
+      store.failedAt = Date.now();
+      console.error("[FEATURE_TOGGLES_FETCH]", error.message);
+    }
+  })();
+  store.refresh = task;
+  return task.finally(() => {
+    if (store.refresh === task) store.refresh = null;
+  });
+}
+
+function featureOn(id) {
+  return !stats.features.state || stats.features.state[id] !== false;
+}
+
+// true — funksiya o'chiq va foydalanuvchiga javob berildi (admin ham ishlata olmaydi).
+async function featureBlocked(chatId, user, id, replyMarkup) {
+  await loadFeatureToggles();
+  if (featureOn(id)) return false;
+  await sendMessage(chatId, t("svc_paused", getUserLang(user.id)), replyMarkup === undefined ? mainKeyboard(user) : replyMarkup);
+  return true;
+}
+
+// Butun bot o'chirilgan: adminlardan boshqa hech kim ishlata olmaydi.
+function isBotPausedFor(user) {
+  return !featureOn("bot") && !isAdmin(user?.id);
+}
+
 const MEMBERSHIP_STATUS_OK = new Set(["creator", "administrator", "member"]);
 
 async function checkUserMembership(chatId, userId) {
@@ -782,6 +833,10 @@ async function enforceMandatoryMembership(chatId, user, options = {}) {
     return true;
   }
 
+  await loadFeatureToggles();
+  // O'chirilgan paytda keshlanmaydi — qayta yoqilganda tekshiruv darhol ishlaydi.
+  if (!featureOn("mandatory")) return true;
+
   const cached = getCachedUserAccess(user.id);
   if (cached) {
     if (cached.member) {
@@ -842,6 +897,8 @@ async function handleMessage(message, updateMeta = {}) {
     ...updateMeta,
   });
 
+  const featuresReady = loadFeatureToggles();
+
   // Load user's preferred language from cache or Supabase.
   // SQL NULL (preferred_language) means the user never chose a language;
   // a stored value (including "uz") means an explicit choice that must win
@@ -857,6 +914,15 @@ async function handleMessage(message, updateMeta = {}) {
         : null;
     await ensureUserLang(user);
     await channelPrefetch;
+  }
+  await featuresReady;
+
+  if (isBotPausedFor(user)) {
+    // Guruhlarda jim turadi — faqat shaxsiy chatda, faqat yangi xabarga javob.
+    if (!isGroupChat(message.chat) && updateMeta.updateType === "message") {
+      await sendMessage(chatId, t("bot_paused", getUserLang(user.id)), null);
+    }
+    return;
   }
 
   if (!isGroupChat(message.chat)) {
@@ -1046,6 +1112,7 @@ async function handleMessage(message, updateMeta = {}) {
     if (!isAllowed) return;
 
     if (isFullInfoCommand(addressedText) || isFullInfoCommand(addressing.input)) {
+      if (await featureBlocked(chatId, user, "full_info", null)) return;
       const fullInput = stripFullInfoCommand(addressedText);
 
       if (!fullInput) {
@@ -1063,6 +1130,7 @@ async function handleMessage(message, updateMeta = {}) {
     }
 
     if (isResetPwCommand(addressedText) || isResetPwCommand(addressing.input)) {
+      if (await featureBlocked(chatId, user, "reset_pw", null)) return;
       const resetInput = stripResetPwCommand(addressedText);
 
       if (!resetInput) {
@@ -1078,6 +1146,8 @@ async function handleMessage(message, updateMeta = {}) {
       });
       return;
     }
+
+    if (await featureBlocked(chatId, user, "server_check", null)) return;
 
     if (!addressing.input) {
       await sendMessage(chatId, getCheckPromptText(), null);
@@ -1231,6 +1301,7 @@ async function handleMessage(message, updateMeta = {}) {
   }
 
   if (isCommand(text, "check")) {
+    if (await featureBlocked(chatId, user, "server_check")) return;
     const input = stripCommand(text, "check");
     rememberUserMode(user.id, "server_check");
 
@@ -1274,6 +1345,7 @@ async function handleMessage(message, updateMeta = {}) {
   }
 
   if (isFullInfoCommand(text)) {
+    if (await featureBlocked(chatId, user, "full_info")) return;
     const input = stripFullInfoCommand(text);
     rememberUserMode(user.id, "full_info");
 
@@ -1290,6 +1362,7 @@ async function handleMessage(message, updateMeta = {}) {
   }
 
   if (isResetPwCommand(text)) {
+    if (await featureBlocked(chatId, user, "reset_pw")) return;
     const input = stripResetPwCommand(text);
     rememberUserMode(user.id, "reset_pw");
 
@@ -1306,18 +1379,21 @@ async function handleMessage(message, updateMeta = {}) {
   }
 
   if (isTranslatedKeyboardButton(text, "btn_check") || isTranslatedKeyboardButton(text, "btn_check_again")) {
+    if (await featureBlocked(chatId, user, "server_check")) return;
     rememberUserMode(user.id, "server_check");
     await sendMessage(chatId, getCheckPromptText(), mainKeyboard(user));
     return;
   }
 
   if (isTranslatedKeyboardButton(text, "btn_full_info")) {
+    if (await featureBlocked(chatId, user, "full_info")) return;
     rememberUserMode(user.id, "full_info");
     await sendMessage(chatId, getFullInfoPromptText(getUserLang(user.id)), fullInfoForceReply(getUserLang(user.id)));
     return;
   }
 
   if (isTranslatedKeyboardButton(text, "btn_reset_pw")) {
+    if (await featureBlocked(chatId, user, "reset_pw")) return;
     rememberUserMode(user.id, "reset_pw");
     await sendMessage(chatId, getResetPwPromptText(getUserLang(user.id)), resetPwForceReply(getUserLang(user.id)));
     return;
@@ -1617,7 +1693,16 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
   });
 
   // Xotira bo'sh (yangi Worker nusxasi) bo'lsa javob o'zbekcha chiqib ketmasin.
-  if (!data.startsWith("lang_select:")) await ensureUserLang(user);
+  await Promise.all([loadFeatureToggles(), data.startsWith("lang_select:") ? null : ensureUserLang(user)]);
+
+  if (isBotPausedFor(user)) {
+    await telegram("answerCallbackQuery", {
+      callback_query_id: callbackQuery.id,
+      text: t("bot_paused", getUserLang(user.id)),
+      show_alert: true,
+    });
+    return;
+  }
 
   // Ommaviy API ogohlantirishidagi "bekor qilish" tugmasi (api-guard.mjs).
   if (data.startsWith("apitok_revoke:")) {
@@ -1734,6 +1819,7 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
   }
 
   if (data === "detect_server" || data === "check_again") {
+    if (await featureBlocked(chatId, user, "server_check")) return;
     await sendMessage(chatId, getCheckPromptText(), checkKeyboard(user));
     return;
   }
@@ -1810,6 +1896,9 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
     return;
   }
 
+  if (/^(?:my_profile$|profile_)/.test(data) && (await featureBlocked(chatId, user, "profile"))) return;
+  if (/^ml_link/.test(data) && (await featureBlocked(chatId, user, "ml_link"))) return;
+
   if (data === "my_profile") {
     await handleMyProfileRequest(chatId, user, callbackQuery.message?.message_id);
     return;
@@ -1876,6 +1965,7 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
 }
 
 async function handleMyProfileRequest(chatId, user, messageId = null) {
+  if (await featureBlocked(chatId, user, "profile")) return;
   const lang = getUserLang(user.id);
   const displayName = user.first_name || user.username || String(user.id);
 
@@ -1982,9 +2072,12 @@ function shopKeyboard(user = {}) {
 
   return {
     keyboard: [
-      [{ text: t("btn_shop_limits", lang), style: "success" }, { text: t("btn_shop_firstmail", lang), style: "success" }],
+      [
+        featureOn("shop_limits") && { text: t("btn_shop_limits", lang), style: "success" },
+        featureOn("shop_firstmail") && { text: t("btn_shop_firstmail", lang), style: "success" },
+      ].filter(Boolean),
       [{ text: t("btn_shop_back", lang) }],
-    ],
+    ].filter((row) => row.length),
     resize_keyboard: true,
     is_persistent: true,
   };
@@ -2330,6 +2423,8 @@ async function handleShopMessage(chatId, user, text) {
 }
 
 async function handleShopOpen(chatId, user) {
+  await loadFeatureToggles();
+  if (!featureOn("shop_limits") && (await featureBlocked(chatId, user, "shop_firstmail"))) return;
   rememberUserMode(user.id, SHOP_MODE);
   await sendMessage(chatId, t("shop_welcome", getUserLang(user.id)), shopKeyboard(user));
 }
@@ -2407,6 +2502,7 @@ function buildShopFirstmailListView(items, page, lang) {
 }
 
 async function handleShopFirstmailList(chatId, user, page = 0, messageId = null) {
+  if (await featureBlocked(chatId, user, "shop_firstmail")) return;
   const lang = getUserLang(user.id);
   void safeSendChatAction(chatId, "typing");
 
@@ -2459,6 +2555,7 @@ async function getAvailableShopFirstmail(id) {
 }
 
 async function handleShopFirstmailDetail(chatId, user, id, messageId = null) {
+  if (await featureBlocked(chatId, user, "shop_firstmail")) return;
   const lang = getUserLang(user.id);
   const item = await getAvailableShopFirstmail(id);
 
@@ -2614,6 +2711,7 @@ function shopTopupButton(lang, chatId) {
 // "Sotib olish": narxi raqam bo'lsa — balansdan to'lashni tasdiqlash oynasi;
 // narx kelishiladigan bo'lsa yoki balans ishlamasa — so'rov adminga.
 async function handleShopFirstmailBuy(chatId, user, id, messageId = null) {
+  if (await featureBlocked(chatId, user, "shop_firstmail")) return;
   const lang = getUserLang(user.id);
   const item = await getAvailableShopFirstmail(id);
 
@@ -2653,6 +2751,7 @@ async function handleShopFirstmailBuy(chatId, user, id, messageId = null) {
 // "Balansdan to'lash": bitta Postgres tranzaksiyasi — pul yechiladi, pochta
 // sotildi deb belgilanadi va buyurtma yoziladi (yoki hech biri bo'lmaydi).
 async function handleShopFirstmailPay(chatId, user, id, messageId = null) {
+  if (await featureBlocked(chatId, user, "shop_firstmail")) return;
   const lang = getUserLang(user.id);
   const back = { inline_keyboard: [[{ text: t("shop_fm_back_btn", lang), callback_data: "shop_fm_list:0" }]] };
 
@@ -2856,6 +2955,7 @@ function buildShopLimitListView(items, balance, lang, chatId) {
 }
 
 async function handleShopLimitList(chatId, user, messageId = null) {
+  if (await featureBlocked(chatId, user, "shop_limits")) return;
   const lang = getUserLang(user.id);
   void safeSendChatAction(chatId, "typing");
 
@@ -2872,6 +2972,7 @@ async function handleShopLimitList(chatId, user, messageId = null) {
 
 // Paket tanlandi: balans yetsa — tasdiqlash, yetmasa — to'ldirish tugmasi.
 async function handleShopLimitDetail(chatId, user, id, messageId = null) {
+  if (await featureBlocked(chatId, user, "shop_limits")) return;
   const lang = getUserLang(user.id);
   const [item, balance] = await Promise.all([getShopLimitPrice(id), getWalletBalance(user.id)]);
 
@@ -2909,6 +3010,7 @@ async function handleShopLimitDetail(chatId, user, id, messageId = null) {
 }
 
 async function handleShopLimitPay(chatId, user, id, messageId = null) {
+  if (await featureBlocked(chatId, user, "shop_limits")) return;
   const lang = getUserLang(user.id);
   const back = shopLimitBackMarkup(lang);
 
@@ -3133,6 +3235,7 @@ function listUserAccountById(accounts, id) {
 }
 
 async function handleProfileAddAccount(chatId, user, text, messageId = null) {
+  if (await featureBlocked(chatId, user, "profile")) return;
   const lang = getUserLang(user.id);
   const parsed = parseMlbbInput(text);
 
@@ -3440,6 +3543,7 @@ async function handleMlLinkStart(chatId, user, rowIdRaw, messageId = null) {
 }
 
 async function handleMlCodeInput(chatId, user, text, state) {
+  if (await featureBlocked(chatId, user, "ml_link")) return;
   const lang = getUserLang(user.id);
   const code = String(text || "").replace(/[\s-]/g, "");
   const resendKeyboard = {
@@ -3658,6 +3762,7 @@ async function handleEmojiIdRequest(chatId, user, message = {}) {
 }
 
 async function handleFeedbackPrompt(chatId, user) {
+  if (await featureBlocked(chatId, user, "feedback")) return;
   cleanupPendingFeedbacks();
 
   const response = await sendMessage(chatId, getFeedbackPromptText(getUserLang(user.id)), feedbackForceReply(getUserLang(user.id)));
@@ -3667,6 +3772,7 @@ async function handleFeedbackPrompt(chatId, user) {
 }
 
 async function handleFeedbackSubmission(chatId, user, message) {
+  if (await featureBlocked(chatId, user, "feedback")) return;
   const feedbackText = getFeedbackMessageText(message);
 
   if (!feedbackText) {
@@ -3742,6 +3848,7 @@ async function handleFeedbackAdminReply(chatId, admin, message) {
 }
 
 async function handleMessageCommand(chatId, user, message) {
+  if (await featureBlocked(chatId, user, "broadcast")) return;
   const broadcastPayload = createBroadcastPayload(message);
 
   if (!broadcastPayload) {
@@ -3877,6 +3984,11 @@ async function handleInlineQuery(inlineQuery, options = {}) {
   };
 
   try {
+    await loadFeatureToggles();
+    if (isBotPausedFor(user) || !featureOn("inline") || !featureOn("server_check")) {
+      return await answerInlineQuery(queryId, []);
+    }
+
     const parsed = parseMlbbInput(text);
     if (!parsed.ok) {
       return await answerInlineQuery(queryId, [buildInlineHintResult(lang)]);
@@ -4007,6 +4119,11 @@ async function handleFullInfoRequest(chatId, input, user = {}, options = {}) {
   const replyMarkup =
     Object.hasOwn(options, "replyMarkup") ? options.replyMarkup : resultKeyboard(user);
   let waitMessage = options.waitMessage || null;
+
+  if (!options.deferred && (await featureBlocked(chatId, user, "full_info", replyMarkup))) {
+    await safeDeleteBindWaitMessage(chatId, waitMessage);
+    return;
+  }
 
   if (!parsed.ok) {
     await sendMessage(chatId, getInvalidFullInfoInputText(getUserLang(user.id)), replyMarkup);
@@ -4294,6 +4411,7 @@ async function handleReferralCommand(chatId, user) {
 }
 
 async function handleRedeemCommand(chatId, user, input) {
+  if (await featureBlocked(chatId, user, "redeem")) return;
   const lang = getUserLang(user.id);
   const code = redeemLib.normalizeRedeemCode(input);
 
@@ -4586,6 +4704,11 @@ async function handleResetPwRequest(chatId, input, user = {}, options = {}) {
   const replyMarkup =
     Object.hasOwn(options, "replyMarkup") ? options.replyMarkup : mainKeyboard(user);
   let waitMessage = options.waitMessage || null;
+
+  if (!options.deferred && (await featureBlocked(chatId, user, "reset_pw", replyMarkup))) {
+    await safeDeleteBindWaitMessage(chatId, waitMessage);
+    return;
+  }
 
   if (!isValidEmailFormat(email)) {
     await sendMessage(chatId, getInvalidResetPwEmailText(getUserLang(user.id)), replyMarkup);
@@ -5319,6 +5442,8 @@ async function handleBroadcastConfirm(chatId, user, data, options = {}) {
     return;
   }
 
+  if (await featureBlocked(chatId, user, "broadcast")) return;
+
   const { broadcastId, token } = parseBroadcastCallback(data, "broadcast_confirm");
   const pending = await loadPendingBroadcast(broadcastId);
 
@@ -5432,6 +5557,8 @@ async function detectAndReply(chatId, input, user = {}, options = {}) {
   const parsed = parseMlbbInput(input);
   const replyMarkup =
     Object.hasOwn(options, "replyMarkup") ? options.replyMarkup : resultKeyboard(user);
+
+  if (await featureBlocked(chatId, user, "server_check", replyMarkup)) return;
 
   if (!parsed.ok) {
     stats.failedChecks += 1;
@@ -6302,22 +6429,22 @@ function getCommandsText(user = {}) {
     t("cmd_start", lang),
     t("cmd_help", lang),
     t("cmd_commands", lang),
-    t("cmd_check", lang),
-    t("cmd_full_info", lang),
-    t("cmd_reset_pw", lang),
-    t("cmd_redeem", lang),
+    featureOn("server_check") ? t("cmd_check", lang) : null,
+    featureOn("full_info") ? t("cmd_full_info", lang) : null,
+    featureOn("reset_pw") ? t("cmd_reset_pw", lang) : null,
+    featureOn("redeem") ? t("cmd_redeem", lang) : null,
     t("cmd_referral", lang),
-    t("cmd_feedback", lang),
+    featureOn("feedback") ? t("cmd_feedback", lang) : null,
     t("cmd_language", lang),
-  ];
+  ].filter((line) => line !== null);
 
-  if (DEVICE_LOGOUT_ENABLED) {
+  if (DEVICE_LOGOUT_ENABLED && featureOn("device_logout")) {
     commands.splice(commands.length - 1, 0, t("cmd_device_logout", lang));
   }
-  if (CHANGE_EMAIL_ENABLED) {
+  if (CHANGE_EMAIL_ENABLED && featureOn("change_email")) {
     commands.splice(commands.length - 1, 0, t("cmd_change_email", lang));
   }
-  if (UNBIND_ENABLED) {
+  if (UNBIND_ENABLED && featureOn("unbind")) {
     commands.splice(commands.length - 1, 0, t("cmd_unbind", lang));
   }
 
@@ -6342,6 +6469,15 @@ function stripHtmlTags(str) {
   return str.replace(/<[^>]*>/g, "");
 }
 
+// Buyruq → funksiya: o'chirilgani Telegram menyusidan ham olinadi.
+const COMMAND_FEATURES = Object.freeze({
+  check: "server_check",
+  fullinfo: "full_info",
+  resetpw: "reset_pw",
+  redeem: "redeem",
+  feedback: "feedback",
+});
+
 function buildBotCommands(lang) {
   const commands = [
     { command: "start", description: "Botni qayta faollashtirish♻️" },
@@ -6353,21 +6489,21 @@ function buildBotCommands(lang) {
     { command: "language", description: "Til almashtirish🤓" },
     { command: "feedback", description: "Fikr izoh yozish🌐" },
     { command: "help", description: "Foydalanish yo\u02BBriqnomasi🤓" },
-  ];
+  ].filter((entry) => !COMMAND_FEATURES[entry.command] || featureOn(COMMAND_FEATURES[entry.command]));
 
-  if (DEVICE_LOGOUT_ENABLED) {
+  if (DEVICE_LOGOUT_ENABLED && featureOn("device_logout")) {
     commands.splice(commands.length - 1, 0, {
       command: "device_logout",
       description: "Barcha qurilmalardan chiqish",
     });
   }
-  if (CHANGE_EMAIL_ENABLED) {
+  if (CHANGE_EMAIL_ENABLED && featureOn("change_email")) {
     commands.splice(commands.length - 1, 0, {
       command: "change_email",
       description: "Akkaunt emailini almashtirish",
     });
   }
-  if (UNBIND_ENABLED) {
+  if (UNBIND_ENABLED && featureOn("unbind")) {
     commands.splice(commands.length - 1, 0, {
       command: "unbind",
       description: "Akkauntdan platformani uzish",
@@ -7349,29 +7485,37 @@ function mainKeyboard(user = {}) {
   // Rang (style): asosiy funksiyalar — ko'k, amallar — yashil. Emoji (premium
   // ikonka) Profil, xizmatlar, kabinet va admin tugmalarida.
   const plain = (key) => tgButtons.stripLeadingEmoji(t(key, lang));
+  // Panelda o'chirilgan funksiya tugmasi ko'rsatilmaydi.
   const keyboard = [
-    [{ text: plain("btn_check"), style: "primary" }, { text: plain("btn_full_info"), style: "primary" }],
     [
-      { text: plain("btn_reset_pw"), style: "success" },
-      { text: t("btn_my_profile", lang) },
-      { text: plain("btn_shop"), style: "success" },
+      featureOn("server_check") && { text: plain("btn_check"), style: "primary" },
+      featureOn("full_info") && { text: plain("btn_full_info"), style: "primary" },
     ],
-  ];
+    [
+      featureOn("reset_pw") && { text: plain("btn_reset_pw"), style: "success" },
+      featureOn("profile") && { text: t("btn_my_profile", lang) },
+      (featureOn("shop_limits") || featureOn("shop_firstmail")) && { text: plain("btn_shop"), style: "success" },
+    ],
+  ].map((row) => row.filter(Boolean)).filter((row) => row.length);
 
   // Oddiy matn tugmalari (web_app emas): bosilganda bot avval bosqichlar, narx
   // va balansni ko'rsatadi, keyin Mini App yoki "Balansni to'ldirish" tugmasini beradi.
   const services = [];
-  if (DEVICE_LOGOUT_ENABLED && getDeviceLogoutMiniAppUrl()) services.push({ text: t("btn_device_logout", lang) });
-  if (CHANGE_EMAIL_ENABLED && getChangeEmailMiniAppUrl()) services.push({ text: t("btn_change_email", lang) });
+  if (DEVICE_LOGOUT_ENABLED && featureOn("device_logout") && getDeviceLogoutMiniAppUrl()) services.push({ text: t("btn_device_logout", lang) });
+  if (CHANGE_EMAIL_ENABLED && featureOn("change_email") && getChangeEmailMiniAppUrl()) services.push({ text: t("btn_change_email", lang) });
   if (services.length) keyboard.push(services);
   // Alohida qator: uchta tugma bir qatorda telefonga sig'maydi.
-  if (UNBIND_ENABLED && getUnbindMiniAppUrl()) keyboard.push([{ text: t("btn_unbind", lang) }]);
+  if (UNBIND_ENABLED && featureOn("unbind") && getUnbindMiniAppUrl()) keyboard.push([{ text: t("btn_unbind", lang) }]);
 
   if (isAdmin(user.id)) {
     keyboard.push([{ text: BUTTON_ADMIN_PANEL, web_app: { url: MINIAPP_URL } }, { text: t("btn_stats", lang) }]);
   }
 
-  keyboard.push([{ text: t("btn_cabinet", lang), style: "primary", web_app: { url: CABINET_MINIAPP_URL } }]);
+  if (featureOn("cabinet")) {
+    keyboard.push([{ text: t("btn_cabinet", lang), style: "primary", web_app: { url: CABINET_MINIAPP_URL } }]);
+  }
+  // Telegram bo'sh klaviaturani rad etadi — hammasi o'chiq bo'lsa yordam qoladi.
+  if (!keyboard.length) keyboard.push([{ text: t("btn_help", lang) }]);
 
   return {
     keyboard,
@@ -9737,6 +9881,11 @@ module.exports.sendBroadcastReport = sendBroadcastReport;
 module.exports.getBroadcastChatIds = getBroadcastChatIds;
 module.exports.enrichPremiumEmojis = enrichPremiumEmojis;
 module.exports.runLongTask = runLongTask;
+// Boshqaruv paneli funksiyani o'zgartirgach buyruqlar menyusini yangilaydi (api/control.js).
+module.exports.syncBotCommands = async function syncBotCommands() {
+  await loadFeatureToggles({ fresh: true });
+  return registerBotCommands();
+};
 module.exports.__private = {
   recordError,
   buildMlCodeMode,

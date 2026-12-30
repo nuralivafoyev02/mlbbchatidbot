@@ -89,12 +89,36 @@ const SERVICE_FLAG_KEYS = Object.freeze({
   unbind: "unbindEnabled",
 });
 
-async function resellerServiceStatus(config, service) {
+// Kabinet amali → funksiya (api/_service-toggles.js). Pullik xizmatlar o'zi
+// tekshiradi (resellerServiceStatus). topup_check / topup_cancel va Hamyon
+// callback'i ataylab yo'q: boshlangan to'lov panel o'chirilsa ham tugallanadi.
+const ACTION_FEATURES = Object.freeze({
+  cabinet: "cabinet",
+  bootstrap: "ml_link",
+  ml_session: "ml_link",
+  ml_link: "ml_link",
+  account_add: "profile",
+  firstmails: "shop_firstmail",
+  buy_firstmail: "shop_firstmail",
+  buy_limit: "shop_limits",
+  topup_create: "topup",
+});
+// Butun bot o'chirilganda ham ishlaydi (pul va boshlangan jarayonlar).
+const ALWAYS_ON_ACTIONS = new Set(["topup_check", "topup_cancel", "wallet", "logout", "avatar", "set_lang", "device_logout", "change_email", "unbind", "dl_bootstrap", "ce_bootstrap", "ub_bootstrap"]);
+
+function pausedFeature(action, toggles, userId) {
+  if (toggles.bot === false && !isAdminUser(userId) && !ALWAYS_ON_ACTIONS.has(action)) return "bot";
+  const feature = ACTION_FEATURES[action];
+  return feature && toggles[feature] === false ? feature : null;
+}
+
+async function resellerServiceStatus(config, service, user) {
   const flag = config[SERVICE_FLAG_KEYS[service]];
   const available = Boolean(flag && config.resellerApiKey);
   if (!flag) return { available: false, paused: false, enabled: false };
   const toggles = await serviceToggles.loadServiceToggles(storeRequest(config), config.serviceTogglesKey);
-  const paused = toggles[service] === false;
+  // Butun bot o'chirilganda xizmatlar ham pauzada (adminlardan tashqari).
+  const paused = toggles[service] === false || (toggles.bot === false && !isAdminUser(user.id));
   return { available, paused, enabled: available && !paused };
 }
 
@@ -147,6 +171,14 @@ module.exports = async function handler(req, res) {
 
     const ctx = { config, user: auth.user, body };
     const action = String(body.action || "");
+
+    if (!ALWAYS_ON_ACTIONS.has(action)) {
+      ctx.toggles = await serviceToggles.loadServiceToggles(storeRequest(config), config.serviceTogglesKey);
+      const paused = pausedFeature(action, ctx.toggles, auth.user.id);
+      if (paused) {
+        return json(res, 503, { ok: false, error: "service_paused", feature: paused, lang: await loadPreferredLanguage(config, auth.user) });
+      }
+    }
 
     switch (action) {
       case "bootstrap":
@@ -223,7 +255,7 @@ async function handleBootstrap(res, { config, user }) {
     supabaseRpc(config, "list_user_accounts", { p_user_id: String(user.id) }),
     loadPreferredLanguage(config, user),
   ]);
-  const deviceLogoutEnabled = (await resellerServiceStatus(config, "device_logout")).enabled;
+  const deviceLogoutEnabled = (await resellerServiceStatus(config, "device_logout", user)).enabled;
   let deviceLogoutPrice = walletLib.TOPUP_DEFAULTS.deviceLogoutPrice;
   let deviceLogoutBalance = null;
   if (deviceLogoutEnabled) {
@@ -272,7 +304,7 @@ async function handleLogout(res, { config, user, body }) {
 }
 
 async function handleDeviceLogoutBootstrap(res, { config, user }) {
-  const status = await resellerServiceStatus(config, "device_logout");
+  const status = await resellerServiceStatus(config, "device_logout", user);
   const enabled = status.enabled;
   const wallet = enabled ? createWalletFor(config) : null;
   const [lang, walletConfig, balance] = await Promise.all([
@@ -464,7 +496,7 @@ async function handleDeviceLogout(res, { config, user, body, journal = {} }) {
     return json(res, 404, { ok: false, error: "not_available" });
   }
   // O'chirilganda ham boshlangan jarayonni bekor qilish mumkin (pul yechilmaydi).
-  if (String(body.type || "") !== "cancel" && (await resellerServiceStatus(config, "device_logout")).paused) {
+  if (String(body.type || "") !== "cancel" && (await resellerServiceStatus(config, "device_logout", user)).paused) {
     return json(res, 503, { ok: false, error: "service_paused" });
   }
   if (!config.resellerApiKey) {
@@ -632,7 +664,7 @@ function changeEmailNote(base, oldEmail, newEmail) {
 }
 
 async function handleChangeEmailBootstrap(res, { config, user }) {
-  const status = await resellerServiceStatus(config, "change_email");
+  const status = await resellerServiceStatus(config, "change_email", user);
   const enabled = status.enabled;
   const wallet = enabled ? createWalletFor(config) : null;
   const [lang, walletConfig, balance] = await Promise.all([
@@ -681,7 +713,7 @@ async function handleChangeEmail(res, { config, user, body, journal = {} }) {
   if (!config.changeEmailEnabled) {
     return json(res, 404, { ok: false, error: "not_available" });
   }
-  if (String(body.step || "") !== "cancel" && (await resellerServiceStatus(config, "change_email")).paused) {
+  if (String(body.step || "") !== "cancel" && (await resellerServiceStatus(config, "change_email", user)).paused) {
     return json(res, 503, { ok: false, error: "service_paused" });
   }
   if (!config.resellerApiKey) {
@@ -854,7 +886,7 @@ function cleanPlatform(value) {
 }
 
 async function handleUnbindBootstrap(res, { config, user }) {
-  const status = await resellerServiceStatus(config, "unbind");
+  const status = await resellerServiceStatus(config, "unbind", user);
   const wallet = status.enabled ? createWalletFor(config) : null;
   const [lang, walletConfig, balance] = await Promise.all([
     loadPreferredLanguage(config, user),
@@ -881,7 +913,7 @@ async function handleUnbind(res, { config, user, body, journal = {} }) {
     return json(res, 404, { ok: false, error: "not_available" });
   }
   const step = String(body.step || "");
-  if (step !== "cancel" && (await resellerServiceStatus(config, "unbind")).paused) {
+  if (step !== "cancel" && (await resellerServiceStatus(config, "unbind", user)).paused) {
     return json(res, 503, { ok: false, error: "service_paused" });
   }
   if (!config.resellerApiKey) {
@@ -1248,7 +1280,7 @@ async function listUserAccounts(config, userId) {
   return (Array.isArray(rows) ? rows : []).map(publicAccount);
 }
 
-async function handleCabinet(res, { config, user }) {
+async function handleCabinet(res, { config, user, toggles }) {
   const userId = String(user.id);
   const historyParams = new URLSearchParams({
     user_id: `eq.${userId}`,
@@ -1270,8 +1302,9 @@ async function handleCabinet(res, { config, user }) {
     settle(supabaseRpc(config, "get_account_check_history", { p_user_id: userId, p_limit: CABINET_HISTORY_LIMIT }), "VIEWERS"),
     // 018 migratsiyasi qo'llanmagan bo'lsa — null, UI "tarix hali yo'q" deydi.
     settle(supabaseRequest(config, `/quota_usage_events?${historyParams.toString()}`), "HISTORY"),
-    settle(limitPrices.createLimitPriceStore(storeRequest(config)).list(), "PRICES"),
-    settle(loadFirstmailPage(config, 0), "FIRSTMAIL"),
+    // O'chirilgan bo'lim ro'yxati bo'sh keladi.
+    toggles.shop_limits === false ? null : settle(limitPrices.createLimitPriceStore(storeRequest(config)).list(), "PRICES"),
+    toggles.shop_firstmail === false ? null : settle(loadFirstmailPage(config, 0), "FIRSTMAIL"),
     // 019 migratsiyasi qo'llanmagan bo'lsa — null, UI "tarix hali yo'q" deydi.
     settle(shopOrders.listUserShopOrders(storeRequest(config), userId, CABINET_HISTORY_LIMIT), "ORDERS"),
     // 020 migratsiyasi qo'llanmagan bo'lsa — null, UI balansni ko'rsatmaydi.
@@ -1282,7 +1315,7 @@ async function handleCabinet(res, { config, user }) {
     settle(wallet.listTransactions(userId, CABINET_HISTORY_LIMIT), "TRANSACTIONS"),
     settle(cabinetGroups.createCabinetGroupsStore(storeRequest(config)).list(), "GROUPS"),
   ]);
-  const services = await settle(cabinetServices(config, walletConfig), "SERVICES");
+  const services = await settle(cabinetServices(config, walletConfig, toggles), "SERVICES");
 
   return json(res, 200, {
     ok: true,
@@ -1329,14 +1362,12 @@ async function handleCabinet(res, { config, user }) {
 // Kabinetdagi xizmat tugmalari: muhitda sozlangan xizmatlar ko'rsatiladi;
 // o'chirilgani "vaqtincha o'chiq" belgisi bilan. Balans va holat baribir
 // xizmat sahifasida (va serverda) qayta tekshiriladi.
-async function cabinetServices(config, walletConfig) {
+async function cabinetServices(config, walletConfig, toggles) {
   const defs = [
     { id: "device_logout", flag: config.deviceLogoutEnabled, priceKey: "deviceLogoutPrice" },
     { id: "change_email", flag: config.changeEmailEnabled, priceKey: "changeEmailPrice" },
     { id: "unbind", flag: config.unbindEnabled, priceKey: "unbindPrice" },
   ].filter((d) => d.flag && config.resellerApiKey);
-  if (!defs.length) return [];
-  const toggles = await serviceToggles.loadServiceToggles(storeRequest(config), config.serviceTogglesKey);
   return defs.map((d) => ({
     id: d.id,
     enabled: toggles[d.id] !== false,

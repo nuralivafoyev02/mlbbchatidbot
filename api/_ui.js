@@ -6,7 +6,7 @@
 // almashadi. Sahifalar tuzilma va harakatni, bu fayl — rang, sirt, o'lcham va
 // mavzuni belgilaydi.
 //
-//   <html data-page="cabinet|account|service|admin">  — server qo'yadi
+//   <html data-page="cabinet|account|service|admin|control">  — server qo'yadi
 //   <html data-theme="light|dark">                     — skript (chizishdan oldin)
 //
 // Sahifaga xos qoidalar :where(html[data-page="…"]) bilan yoziladi — aniqlikni
@@ -20,7 +20,7 @@
 // Shaffof ranglar rgba bilan yozilgan: color-mix() eski Android WebView'da yo'q.
 // ---------------------------------------------------------------------------
 
-const PAGES = Object.freeze(["cabinet", "account", "service", "admin"]);
+const PAGES = Object.freeze(["cabinet", "account", "service", "admin", "control"]);
 const THEME_BG = Object.freeze({ light: "#f1f2f6", dark: "#0e1014" });
 
 const DARK_TOKENS = `

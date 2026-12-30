@@ -379,6 +379,7 @@
           not_telegram_title: "Telegram orqali oching", not_telegram_text: "Bu sahifa faqat bot ichidagi \"Mening akkauntim\" tugmasi orqali ishlaydi.",
           no_link_title: "Akkaunt ulanmagan", no_link_text: "Botdagi 💼 Shaxsiy kabinet → Akkauntlar bo'limida akkauntingizni Mobile Legends'ga ulang.",
           expired_title: "Sessiya tugagan", expired_text: "Mobile Legends sessiyasi yaroqsiz bo'lib qoldi. Chiqib, bot orqali qayta ulang.",
+          paused_title: "Vaqtincha o'chirilgan", paused_text: "Bu bo'lim vaqtincha ishlamayapti. Tez orada qayta yoqiladi.",
           error_title: "Xatolik", error_text: "Ma'lumotni olib bo'lmadi. Birozdan keyin qayta urinib ko'ring.", retry: "Qayta urinish",
           open_bot: "Botga qaytish", level: "Daraja", rank: "Rank", highest: "Eng yuqori", country: "Davlat",
           matches: "O'yinlar", wins: "G'alaba", winrate: "Winrate", mvp: "MVP", avg_score: "O'rtacha ball",
@@ -402,6 +403,7 @@
           not_telegram_title: "Откройте через Telegram", not_telegram_text: "Эта страница работает только через кнопку \"Мой аккаунт\" в боте.",
           no_link_title: "Аккаунт не привязан", no_link_text: "Привяжите аккаунт в боте: 💼 Личный кабинет → Аккаунты.",
           expired_title: "Сессия истекла", expired_text: "Сессия Mobile Legends недействительна. Выйдите и привяжите заново через бота.",
+          paused_title: "Временно отключено", paused_text: "Этот раздел временно не работает. Скоро он снова будет включён.",
           error_title: "Ошибка", error_text: "Не удалось получить данные. Попробуйте чуть позже.", retry: "Повторить",
           open_bot: "Вернуться в бот", level: "Уровень", rank: "Ранг", highest: "Высший", country: "Страна",
           matches: "Матчи", wins: "Победы", winrate: "Винрейт", mvp: "MVP", avg_score: "Средний балл",
@@ -425,6 +427,7 @@
           not_telegram_title: "Open in Telegram", not_telegram_text: "This page only works via the \"My account\" button in the bot.",
           no_link_title: "No linked account", no_link_text: "Link your account in the bot: 💼 Personal cabinet → Accounts.",
           expired_title: "Session expired", expired_text: "Your Mobile Legends session is no longer valid. Log out and link again via the bot.",
+          paused_title: "Temporarily off", paused_text: "This section is temporarily unavailable and will be back soon.",
           error_title: "Error", error_text: "Could not load data. Please try again later.", retry: "Retry",
           open_bot: "Back to bot", level: "Level", rank: "Rank", highest: "Highest", country: "Country",
           matches: "Matches", wins: "Wins", winrate: "Win rate", mvp: "MVP", avg_score: "Avg. score",
@@ -460,6 +463,7 @@
           no_link_text: "Hubungkan akun kamu di bot: 💼 Kabinet pribadi → Akun.",
           expired_title: "Sesi berakhir",
           expired_text: "Sesi Mobile Legends kamu sudah tidak berlaku. Keluar lalu hubungkan lagi lewat bot.",
+          paused_title: "Sementara nonaktif", paused_text: "Bagian ini sementara tidak tersedia dan akan segera kembali.",
           error_title: "Error",
           error_text: "Gagal memuat data. Coba lagi nanti.",
           retry: "Coba lagi",
@@ -536,6 +540,7 @@
           no_link_text: "Аккаунтаа ботоор холбоно уу: 💼 Хувийн кабинет → Аккаунт.",
           expired_title: "Сессийн хугацаа дууссан",
           expired_text: "Таны Mobile Legends сесс хүчингүй болсон. Гараад ботоор дахин холбоно уу.",
+          paused_title: "Түр хаалттай", paused_text: "Энэ хэсэг түр ажиллахгүй байна. Удахгүй сэргэнэ.",
           error_title: "Алдаа",
           error_text: "Мэдээлэл ачаалж чадсангүй. Дараа дахин оролдоно уу.",
           retry: "Дахин оролдох",
@@ -835,6 +840,11 @@
         }
         if (result && (result.error === "not_linked" || result.error === "not_found")) {
           return boot();
+        }
+        if (result && result.error === "service_paused") {
+          if (I18N[result.lang]) state.lang = result.lang;
+          renderState("pause-circle", L("paused_title"), L("paused_text"), [{ label: L("retry"), cls: "primary", onClick: retry }], true);
+          return;
         }
         renderState("exclamation-triangle-fill", L("error_title"), L("error_text"), [{ label: L("retry"), cls: "primary", onClick: retry }], true);
       }

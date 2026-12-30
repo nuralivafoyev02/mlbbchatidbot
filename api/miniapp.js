@@ -33,6 +33,7 @@ const TELEGRAM_BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
 // Majburiy kanal shu botning o'z kaliti bilan (api/_mandatory-channel-key.js).
 const MANDATORY_CHANNEL_KEY = require("./_mandatory-channel-key.js").mandatoryChannelKey(TELEGRAM_BOT_TOKEN);
 const serviceToggles = require("./_service-toggles.js");
+const featureControl = require("./_feature-control.js");
 const SERVICE_TOGGLES_KEY = serviceToggles.serviceTogglesKey(TELEGRAM_BOT_TOKEN);
 
 const AUDITED_ACTIONS = new Set(adminAudit.AUDITED_ACTIONS);
@@ -224,6 +225,10 @@ async function routeAction(action, req, res, body) {
       return handleShopDeviceLogoutToggle(req, res, body);
     case "shop_dl_history":
       return handleShopDeviceLogoutHistory(req, res, body);
+    case "features_get":
+      return handleFeaturesGet(req, res);
+    case "feature_toggle":
+      return handleFeatureToggle(req, res, body);
     case "wallet_overview":
       return handleWalletOverview(req, res, body);
     case "wallet_config_save":
@@ -1068,8 +1073,11 @@ async function checkBotAdminInChat(chatId) {
 async function handleGetMandatory(req, res) {
   if (!(await requireAuth(req, res))) return;
 
-  const channel = await getMandatoryChannelFromSupabase();
-  const enabled = !!channel;
+  const [channel, toggles] = await Promise.all([
+    getMandatoryChannelFromSupabase(),
+    serviceToggles.loadServiceToggles(supabaseRequest, SERVICE_TOGGLES_KEY),
+  ]);
+  const enabled = !!channel && toggles.mandatory;
   let group = null;
 
   if (channel) {
@@ -1162,6 +1170,7 @@ async function handleSetMandatory(req, res, body) {
     };
 
     await setMandatoryChannelInSupabase(channelData);
+    await enableMandatoryToggle();
 
     return json(res, 200, {
       ok: true,
@@ -1183,6 +1192,12 @@ async function handleSetMandatory(req, res, body) {
   }
 }
 
+// Funksiyalar bo'limida o'chirib qo'yilgan bo'lsa — bu yerda yoqish uni ham yoqadi.
+async function enableMandatoryToggle() {
+  const toggles = await serviceToggles.loadServiceToggles(supabaseRequest, SERVICE_TOGGLES_KEY);
+  if (!toggles.mandatory) await serviceToggles.saveServiceToggle(supabaseRequest, SERVICE_TOGGLES_KEY, "mandatory", true);
+}
+
 async function handleUpdateMandatory(req, res, body) {
   if (!(await requireAuth(req, res))) return;
 
@@ -1199,6 +1214,7 @@ async function handleUpdateMandatory(req, res, body) {
   }
 
   // Enabled = true — mavjud guruhni saqlab qo'yamiz
+  await enableMandatoryToggle();
   const channel = await getMandatoryChannelFromSupabase();
   return json(res, 200, { ok: true, data: { enabled: true, group: channel || null } });
 }
@@ -1652,6 +1668,35 @@ async function handleShopDeviceLogoutToggle(req, res, body) {
     return json(res, 200, { ok: true, data: { service: svc.name, state: resellerServiceState(svc, toggles) } });
   } catch (e) {
     return walletFailure(res, "DL_TOGGLE", e);
+  }
+}
+
+// Sozlamalar → Funksiyalar: umumiy boshqaruv paneli (api/control.js) bilan
+// bitta yozuv — birida o'zgargani ikkinchisida ham darhol ko'rinadi.
+async function handleFeaturesGet(req, res) {
+  if (!(await requireAuth(req, res))) return;
+  try {
+    const states = await featureControl.loadFeatureStates(supabaseRequest, SERVICE_TOGGLES_KEY);
+    return json(res, 200, { ok: true, data: { groups: serviceToggles.FEATURE_GROUPS, features: serviceToggles.FEATURES, states } });
+  } catch (e) {
+    console.error("[FEATURES_GET]", e.message);
+    return json(res, 503, { ok: false, error: "unavailable", message: "Holatni o'qib bo'lmadi" });
+  }
+}
+
+async function handleFeatureToggle(req, res, body) {
+  if (!(await requireAuth(req, res))) return;
+  const feature = serviceToggles.getFeature(String(body.feature || ""));
+  if (!feature || typeof body.enabled !== "boolean") return json(res, 400, { ok: false, error: "invalid_request" });
+  try {
+    await featureControl.setFeatureState(supabaseRequest, SERVICE_TOGGLES_KEY, feature.id, body.enabled);
+    return json(res, 200, {
+      ok: true,
+      data: { feature: feature.id, title: feature.title, enabled: body.enabled, shared: Boolean(feature.shared), botLabel: `@${BOT_USERNAME}` },
+    });
+  } catch (e) {
+    console.error("[FEATURE_TOGGLE]", e.message);
+    return json(res, 500, { ok: false, error: "save_failed", message: "Saqlab bo'lmadi" });
   }
 }
 

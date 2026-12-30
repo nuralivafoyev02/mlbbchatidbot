@@ -373,6 +373,7 @@
   "svc_ub_intro": "🔗 <b>Platformani akkauntdan uzish</b>\n\nMoonton akkauntingizga bog'langan platforma (Google, Facebook, TikTok, Apple, VK, Telegram, WhatsApp yoki Game Center) uziladi. Shundan keyin u orqali akkauntga kirib bo'lmaydi.\n\n<b>Qanday ishlaydi:</b>\n1. Pastdagi tugma orqali Mini App'ni oching va akkauntning Moonton emailini kiriting — unga kirish kodi keladi (parol kerak emas).\n2. Kirish kodini kiriting — bog'langan platformalar ro'yxati chiqadi.\n3. Uziladigan platformani tanlang — emailga uzish kodi keladi.\n4. Uzish kodini kiriting — platforma uziladi.\n\nNarx bitta platforma uchun. Bir nechtasini ketma-ket uzish mumkin.\n\n🔒 Kodlarni faqat Mini App ichida kiriting — ularni chatga yubormang.",
   "svc_open_ub": "🔗 Platformani uzish",
   "svc_paused": "⏸ Bu xizmat vaqtincha mavjud emas, tez orada qayta yoqiladi.",
+  "bot_paused": "⏸ Botda texnik ishlar olib borilmoqda. Tez orada qayta ishga tushadi.",
   "svc_price_line": "💰 Narx: <b>{price}</b> — bot balansingizdan, faqat muvaffaqiyatli tugaganda yechiladi.",
   "svc_balance_line": "💳 Balansingiz: <b>{balance}</b>",
   "svc_ready": "✅ Balansingiz yetarli — boshlash uchun pastdagi tugmani bosing.",

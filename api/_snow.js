@@ -43,7 +43,7 @@ function buildSnowCss() {
 }
 
 // Qaysi sahifalarda qor yog'adi. Admin panelda o'chiq — qaytarish uchun true.
-const SNOW_PAGES = Object.freeze({ cabinet: true, account: true, service: true, admin: false });
+const SNOW_PAGES = Object.freeze({ cabinet: true, account: true, service: true, admin: false, control: false });
 
 function buildSnowScript(page = "service") {
   return `

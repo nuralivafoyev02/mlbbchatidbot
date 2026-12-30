@@ -896,6 +896,7 @@
           d_for: "Nima uchun", d_amount: "Summa", d_balance_after: "Qoldiq", d_tx: "Tranzaksiya", d_status: "Holat", d_note: "Izoh", open_order: "Xaridni ochish",
           tx_in: "Kirim", tx_out: "Chiqim", tx_dl: "Qurilmalardan chiqish", tx_dl_refund: "Qurilmalardan chiqish — qaytarildi", tx_service: "Xizmat", tx_dl_ok: "Bajarildi", d_account: "Akkaunt", tx_ce: "Email almashtirish", tx_ce_refund: "Email almashtirish — qaytarildi", tx_ub: "Platformani uzish", tx_ub_refund: "Platformani uzish — qaytarildi", d_emails: "Email",
           err_insufficient_funds: "Balansda mablag' yetarli emas", err_invalid_amount: "Summa noto'g'ri", err_topup_disabled: "To'ldirish vaqtincha o'chirilgan",
+          err_service_paused: "Bu bo'lim vaqtincha o'chirilgan", paused_title: "Vaqtincha o'chirilgan", paused_text: "Bu bo'lim vaqtincha ishlamayapti. Tez orada qayta yoqiladi.",
           err_wallet_unavailable: "Balans xizmati vaqtincha ishlamayapti", err_provider_unavailable: "To'lov tizimi javob bermadi. Birozdan keyin tekshiring",
           err_purchase_failed: "Xarid amalga oshmadi — pul yechilmadi"
         },
@@ -987,6 +988,7 @@
           d_for: "За что", d_amount: "Сумма", d_balance_after: "Остаток", d_tx: "Транзакция", d_status: "Статус", d_note: "Комментарий", open_order: "Открыть покупку",
           tx_in: "Приход", tx_out: "Расход", tx_dl: "Выход со всех устройств", tx_dl_refund: "Выход с устройств — возврат", tx_service: "Услуга", tx_dl_ok: "Выполнено", d_account: "Аккаунт", tx_ce: "Смена email", tx_ce_refund: "Смена email — возврат", tx_ub: "Отвязка платформы", tx_ub_refund: "Отвязка платформы — возврат", d_emails: "Email",
           err_insufficient_funds: "Недостаточно средств на балансе", err_invalid_amount: "Неверная сумма", err_topup_disabled: "Пополнение временно отключено",
+          err_service_paused: "Этот раздел временно отключён", paused_title: "Временно отключено", paused_text: "Этот раздел временно не работает. Скоро он снова будет включён.",
           err_wallet_unavailable: "Сервис баланса временно недоступен", err_provider_unavailable: "Платёжная система не ответила. Проверьте чуть позже",
           err_purchase_failed: "Покупка не прошла — деньги не списаны"
         },
@@ -1078,6 +1080,7 @@
           d_for: "Paid for", d_amount: "Amount", d_balance_after: "Balance after", d_tx: "Transaction", d_status: "Status", d_note: "Note", open_order: "Open purchase",
           tx_in: "Income", tx_out: "Spent", tx_dl: "Log out of all devices", tx_dl_refund: "Device logout — refunded", tx_service: "Service", tx_dl_ok: "Done", d_account: "Account", tx_ce: "Email change", tx_ce_refund: "Email change — refunded", tx_ub: "Platform unlink", tx_ub_refund: "Platform unlink — refunded", d_emails: "Email",
           err_insufficient_funds: "Not enough funds", err_invalid_amount: "Invalid amount", err_topup_disabled: "Top-ups are temporarily disabled",
+          err_service_paused: "This section is temporarily off", paused_title: "Temporarily off", paused_text: "This section is temporarily unavailable and will be back soon.",
           err_wallet_unavailable: "Balance service is temporarily unavailable", err_provider_unavailable: "The payment system didn't respond. Check again shortly",
           err_purchase_failed: "Purchase failed — nothing was charged"
         },
@@ -1371,6 +1374,7 @@
           err_insufficient_funds: "Saldo tidak cukup",
           err_invalid_amount: "Nominal salah",
           err_topup_disabled: "Isi saldo sementara dinonaktifkan",
+          err_service_paused: "Bagian ini sementara nonaktif", paused_title: "Sementara nonaktif", paused_text: "Bagian ini sementara tidak tersedia dan akan segera kembali.",
           err_wallet_unavailable: "Layanan saldo sementara tidak tersedia",
           err_provider_unavailable: "Sistem pembayaran tidak merespons. Cek lagi sebentar lagi",
           err_purchase_failed: "Pembelian gagal — saldo tidak dipotong"
@@ -1665,6 +1669,7 @@
           err_insufficient_funds: "Үлдэгдэл хүрэлцэхгүй байна",
           err_invalid_amount: "Дүн буруу байна",
           err_topup_disabled: "Цэнэглэлт түр хаалттай",
+          err_service_paused: "Энэ хэсэг түр хаалттай", paused_title: "Түр хаалттай", paused_text: "Энэ хэсэг түр ажиллахгүй байна. Удахгүй сэргэнэ.",
           err_wallet_unavailable: "Үлдэгдлийн үйлчилгээ түр ажиллахгүй байна",
           err_provider_unavailable: "Төлбөрийн систем хариу өгсөнгүй. Удалгүй дахин шалгана уу",
           err_purchase_failed: "Худалдан авалт амжилтгүй — мөнгө суутгаагүй"
@@ -3706,6 +3711,11 @@
           hideLoader(Boolean(result.ok) || result.error === "launch_expired");
           if (result.error === "launch_expired") {
             renderState("clock-history", L("launch_expired_title"), L("launch_expired_text"));
+            return;
+          }
+          if (result.error === "service_paused") {
+            if (I18N[result.lang]) state.lang = result.lang;
+            renderState("pause-circle", L("paused_title"), L("paused_text"), { label: L("retry"), onClick: boot });
             return;
           }
           if (!result.ok) {

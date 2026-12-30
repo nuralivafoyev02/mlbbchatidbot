@@ -300,3 +300,29 @@ test("without the 030 migration usage still falls back to api_token_hit", async 
   await api.flushUsage(ENV);
   assert.equal(calls.hits.reduce((sum, h) => sum + h.p_hits, 0), 1);
 });
+
+test("public_api switched off in the control panel → 503 without a lookup; a database error keeps it on", async () => {
+  const api = await load();
+  const calls = setup();
+  const base = globalThis.fetch;
+  const env = { ...ENV, TELEGRAM_BOT_TOKEN: "123456:t" };
+  const realNow = Date.now;
+  let shift = 0;
+  let answer = () => Response.json([{ value: { public_api: false } }]);
+  Date.now = () => realNow() + shift;
+  globalThis.fetch = async (url, init) => (String(url).includes("/bot_settings?") ? answer(String(url)) : base(url, init));
+  try {
+    const off = await api.handlePublicApi(req("/v1/check?id=1290132154&zone=15246"), env);
+    assert.equal(off.status, 503);
+    assert.equal((await off.json()).error, "service_paused");
+    assert.equal(calls.lookup, 0);
+    shift = 11000;
+    answer = () => Response.json([{ value: { public_api: true } }]);
+    assert.equal((await api.handlePublicApi(req("/v1/check?id=1290132154&zone=15246"), env)).status, 200);
+    shift = 22000;
+    answer = () => new Response("down", { status: 500 });
+    assert.equal((await api.handlePublicApi(req("/v1/check?id=1290132154&zone=15246"), env)).status, 200);
+  } finally {
+    Date.now = realNow;
+  }
+});

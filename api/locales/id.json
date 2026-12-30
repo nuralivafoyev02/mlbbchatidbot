@@ -373,6 +373,7 @@
   "svc_ub_intro": "🔗 <b>Lepas platform dari akun</b>\n\nPlatform yang terhubung ke akun Moonton kamu (Google, Facebook, TikTok, Apple, VK, Telegram, WhatsApp, atau Game Center) akan dilepas. Setelah itu platform tersebut tidak bisa lagi dipakai untuk masuk.\n\n<b>Cara kerjanya:</b>\n1. Buka Mini App lewat tombol di bawah dan masukkan email Moonton akun — kode masuk dikirim ke sana (tanpa password).\n2. Masukkan kode masuk — daftar platform yang terhubung akan muncul.\n3. Pilih platform — kode pelepasan dikirim ke email.\n4. Masukkan kode pelepasan — platform dilepas.\n\nHarga dihitung per platform. Kamu bisa melepas beberapa sekaligus secara berurutan.\n\n🔒 Masukkan kode hanya di Mini App — jangan pernah mengirimnya di chat.",
   "svc_open_ub": "🔗 Lepas platform",
   "svc_paused": "⏸ Layanan ini sementara tidak tersedia dan akan segera kembali.",
+  "bot_paused": "⏸ Bot sedang dalam pemeliharaan dan akan segera kembali.",
   "svc_price_line": "💰 Harga: <b>{price}</b> — dari saldo bot, dipotong hanya kalau berhasil.",
   "svc_balance_line": "💳 Saldo kamu: <b>{balance}</b>",
   "svc_ready": "✅ Saldo kamu cukup — tekan tombol di bawah untuk mulai.",

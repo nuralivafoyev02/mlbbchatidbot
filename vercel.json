@@ -10,6 +10,9 @@
     "api/miniapp.js": {
       "maxDuration": 15
     },
+    "api/control.js": {
+      "maxDuration": 15
+    },
     "api/account.js": {
       "maxDuration": 30
     },
