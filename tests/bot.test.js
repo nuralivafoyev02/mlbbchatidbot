@@ -29,6 +29,9 @@ const {
   getFullInfoPromptText,
   getResultText,
   getStatsText,
+  getJebrayHistoryText,
+  statsHistoryKeyboard,
+  statsRefreshKeyboard,
   getUsersListText,
   isAdmin,
   isValidWebhookSecret,
@@ -4617,4 +4620,30 @@ test("profile: account_owner_notify string resolves in all langs", () => {
   assert.ok(t("account_owner_notify", "uz", { checker: "@tester", accountId: "123", zoneId: "5000" }).includes("@tester"));
   assert.ok(t("account_owner_notify", "ru", { checker: "@tester", accountId: "123", zoneId: "5000" }).includes("@tester"));
   assert.ok(t("account_owner_notify", "en", { checker: "@tester", accountId: "123", zoneId: "5000" }).includes("@tester"));
+});
+
+test("stats history: button swaps with back, every field shown, fits one message", () => {
+  const callbacks = (keyboard) => keyboard.inline_keyboard.flat().map((button) => button.callback_data);
+  assert.deepEqual(callbacks(statsRefreshKeyboard("uz")), ["stats_history", "stats"]);
+  assert.deepEqual(callbacks(statsHistoryKeyboard("uz")), ["stats", "stats_history"]);
+
+  const text = getJebrayHistoryText({ ok: true, history: [
+    { endpoint: "unbind_confirm", status: "success", cost: 10000, balance_after: 40619, created_at: "2026-12-30 20:05" },
+    { endpoint: "changeemail", status: "failed", cost: 0, balance_after: 50619, created_at: "2026-12-30 01:30" },
+    { endpoint: "<new>", status: "pending", cost: 0, balance_after: null, created_at: "bad" },
+  ] });
+  assert.match(text, /30\.12\.2026/);
+  assert.match(text, /✅ 18:05 Uzish: yakunlash · −10 000 · 40 619/);
+  // 01:30 WIB — Toshkentda oldingi kun.
+  assert.match(text, /29\.12\.2026[^]*❌ 23:30 Email almashtirish · 50 619/);
+  assert.match(text, /❔ pending bad &lt;new&gt; · —/);
+
+  const row = { endpoint: "unbind_login_verify_otp", status: "success", cost: 1000000, balance_after: 100000000, created_at: "2026-12-30 20:05" };
+  const plain = (value) => value.replace(/<[^>]+>/g, "").length;
+  const daily = Array.from({ length: 50 }, (_, i) => ({ ...row, created_at: `2026-${String(1 + (i % 12)).padStart(2, "0")}-10 20:05` }));
+  assert.ok(plain(getJebrayHistoryText({ ok: true, history: daily })) <= 4096);
+  assert.ok(plain(getJebrayHistoryText({ ok: true, history: Array(50).fill({ ...row, endpoint: "x".repeat(90) }) })) <= 4096);
+
+  assert.match(getJebrayHistoryText({ ok: false, reason: "timeout" }), /timeout/);
+  assert.match(getJebrayHistoryText({ ok: true, history: [] }), /Hali so'rovlar yo'q/);
 });

@@ -575,8 +575,45 @@ async function requestResellerAccount(options = {}) {
   }
 }
 
+// GET /reseller/v1/history (bepul) — shu kalitning oxirgi so'rovlari, yangisi
+// tepada. Provayder bir so'rovda ko'pi bilan 50 tasini beradi.
+const HISTORY_PATH = "/reseller/v1/history";
+const HISTORY_LIMIT = 50;
+
+async function requestResellerHistory(options = {}) {
+  const apiKey = String(options.apiKey ?? process.env.JEBRAY_RESELLER_API_KEY ?? "").trim();
+  if (!apiKey) return { ok: false, reason: "not_configured" };
+
+  const baseUrl = String(options.baseUrl || process.env.JEBRAY_RESELLER_API_URL || DEFAULT_BASE_URL)
+    .trim()
+    .replace(/\/+$/, "");
+  const fetchImpl = options.fetchImpl || ((...args) => fetch(...args));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+
+  try {
+    const response = await fetchImpl(`${baseUrl}${HISTORY_PATH}?limit=${HISTORY_LIMIT}`, {
+      method: "GET",
+      headers: { Accept: "application/json", "X-API-Key": apiKey },
+      signal: controller.signal,
+    });
+    const payload = await response.json().catch(() => null);
+
+    if (!response.ok || payload?.success !== true || !Array.isArray(payload.history)) {
+      return { ok: false, reason: `http_${response.status}` };
+    }
+
+    return { ok: true, history: payload.history.filter((entry) => entry && typeof entry === "object") };
+  } catch (error) {
+    return { ok: false, reason: error?.name === "AbortError" ? "timeout" : "network" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 module.exports = {
   CHANGE_EMAIL_STEPS,
+  requestResellerHistory,
   requestResellerAccount,
   DEVICE_LOGOUT_TYPES,
   JebrayResellerError,

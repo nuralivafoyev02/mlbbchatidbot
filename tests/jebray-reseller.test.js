@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
-const { JebrayResellerError, requestChangeEmail, requestDeviceLogout } = require("../api/_jebray-reseller.js");
+const { JebrayResellerError, requestChangeEmail, requestDeviceLogout, requestResellerHistory } = require("../api/_jebray-reseller.js");
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json" } });
@@ -171,4 +171,16 @@ test("Jebray 'code wrong or expired' is a wrong code, not a provider key error",
     await reasonFor(() => requestDeviceLogout({ type: "verify-code1", email: "player44@example.test", code: "123456" }, { apiKey: "k", fetchImpl: badKey })),
     "provider_auth"
   );
+});
+
+test("Jebray history asks for the maximum and reports failures without throwing", async () => {
+  const calls = [];
+  const ok = await requestResellerHistory({ apiKey: "k", fetchImpl: async (url, options) => {
+    calls.push([url, options.headers["X-API-Key"]]);
+    return jsonResponse({ success: true, history: [{ endpoint: "logout" }] });
+  } });
+  assert.deepEqual(calls, [["https://api.jebray.com/reseller/v1/history?limit=50", "k"]]);
+  assert.deepEqual(ok, { ok: true, history: [{ endpoint: "logout" }] });
+  assert.deepEqual(await requestResellerHistory({ apiKey: "k", fetchImpl: async () => jsonResponse({ success: false }, 429) }), { ok: false, reason: "http_429" });
+  assert.deepEqual(await requestResellerHistory({ apiKey: "" }), { ok: false, reason: "not_configured" });
 });

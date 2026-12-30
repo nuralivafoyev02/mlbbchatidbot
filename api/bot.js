@@ -1841,6 +1841,22 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
     return;
   }
 
+  if (data === "stats_history") {
+    if (!isAdmin(user.id)) {
+      await sendMessage(chatId, getUnknownText(getUserLang(user.id)), mainKeyboard(user));
+      return;
+    }
+
+    const history = await jebrayReseller.requestResellerHistory();
+    await sendOrEditAdminMessage(
+      chatId,
+      callbackQuery.message?.message_id,
+      getJebrayHistoryText(history),
+      statsHistoryKeyboard(getUserLang(user.id))
+    );
+    return;
+  }
+
   if (data.startsWith("stats_today_page:")) {
     if (!isAdmin(user.id)) {
       await sendMessage(chatId, getUnknownText(getUserLang(user.id)), mainKeyboard(user));
@@ -7186,6 +7202,75 @@ function getJebrayStatsLines(jebray, actions = null) {
   ];
 }
 
+const JEBRAY_HISTORY_LABELS = Object.freeze({
+  logout: "Qurilmadan chiqish",
+  changeemail: "Email almashtirish",
+  unbind_login_send_otp: "Uzish: kirish kodi",
+  unbind_login_verify_otp: "Uzish: kirish tasdig'i",
+  unbind_send_otp: "Uzish: kod yuborish",
+  unbind_confirm: "Uzish: yakunlash",
+  unbind_cancel: "Uzish: bekor qilish",
+  check: "Check",
+  cekban: "Ban tekshiruv",
+  find: "Nik bo'yicha qidiruv",
+  "cek-bind": "Bind tekshiruv",
+  "reset-pw": "Parol tiklash",
+});
+
+// Telegram chegarasi 4096 belgi; sarlavha va sanalar uchun joy qoldiriladi.
+const JEBRAY_HISTORY_MAX_CHARS = 3900;
+
+// Provayder vaqti WIB (UTC+7), "YYYY-MM-DD HH:MM" → Toshkent (UTC+5).
+function jebrayHistoryTime(value) {
+  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(String(value || ""));
+  const formatted = match ? formatTashkentDateTime(`${match[1]}T${match[2]}:00+07:00`) : "";
+  const [date, time] = formatted.split(" ");
+  return formatted ? { date, time } : { date: "Sana noma'lum", time: clipText(String(value || "—"), 20) };
+}
+
+function getJebrayHistoryText(result) {
+  const title = "📋 <b>Jebray API tarixi</b>";
+
+  if (!result?.ok) {
+    return [title, blockquoteLines([
+      result?.reason === "not_configured"
+        ? "JEBRAY_RESELLER_API_KEY sozlanmagan"
+        : `❗ Tarix olinmadi (${escapeHtml(result?.reason || "noma'lum")})`,
+    ])].join("\n\n");
+  }
+  if (!result.history.length) return [title, blockquoteLines(["Hali so'rovlar yo'q"])].join("\n\n");
+
+  const days = [];
+  let shown = 0;
+  let spent = 0;
+  let used = 0;
+
+  for (const entry of result.history) {
+    const { date, time } = jebrayHistoryTime(entry.created_at);
+    const status = String(entry.status || "");
+    const icon = status === "success" ? "✅" : status === "failed" ? "❌" : `❔ ${clipText(status || "?", 20)}`;
+    const name = JEBRAY_HISTORY_LABELS[entry.endpoint] || clipText(String(entry.endpoint || "?"), 40);
+    const cost = Number(entry.cost) || 0;
+    const known = entry.balance_after !== null && entry.balance_after !== undefined && Number.isFinite(Number(entry.balance_after));
+    const plain = `${icon} ${time} ${name}${cost ? ` · −${formatStatsNumber(cost)}` : ""} · ${known ? formatStatsNumber(entry.balance_after) : "—"}`;
+    const newDay = days.at(-1)?.date !== date;
+
+    used += plain.length + 1 + (newDay ? date.length + 3 : 0);
+    if (used > JEBRAY_HISTORY_MAX_CHARS - 200) break;
+
+    if (newDay) days.push({ date, lines: [] });
+    days.at(-1).lines.push(cost ? `<b>${escapeHtml(plain)}</b>` : escapeHtml(plain));
+    shown += 1;
+    spent += cost;
+  }
+
+  return [
+    `${title}\nOxirgi ${shown} ta so'rov · sarflangan: <b>Rp ${formatStatsNumber(spent)}</b>`,
+    ...days.map((day) => blockquoteLines([`🗓 <b>${day.date}</b>`, ...day.lines])),
+    "<i>Qator: vaqt (Toshkent), amal, yechilgan pul, qolgan balans (Rp)</i>",
+  ].join("\n\n");
+}
+
 function getFeatureTotalsLines(data = {}) {
   const lines = ["⚙️ <b>Funksiyalar (jami)</b>"];
 
@@ -7660,7 +7745,20 @@ function broadcastConfirmKeyboard(broadcastId, confirmToken, lang) {
 
 function statsRefreshKeyboard(lang) {
   return {
-    inline_keyboard: [[{ text: t("btn_refresh", lang || DEFAULT_LANG), callback_data: "stats" }]],
+    inline_keyboard: [
+      [{ text: "📋 Tarix", callback_data: "stats_history" }],
+      [{ text: t("btn_refresh", lang || DEFAULT_LANG), callback_data: "stats" }],
+    ],
+  };
+}
+
+// Tarix ochilganda "Tarix" o'rnida "Orqaga" turadi, yangilash esa tarixni yangilaydi.
+function statsHistoryKeyboard(lang) {
+  return {
+    inline_keyboard: [
+      [{ text: "⬅️ Orqaga", callback_data: "stats" }],
+      [{ text: t("btn_refresh", lang || DEFAULT_LANG), callback_data: "stats_history" }],
+    ],
   };
 }
 
@@ -10023,6 +10121,9 @@ module.exports.__private = {
   getFailedLookupText,
   getResultText,
   getStatsText,
+  getJebrayHistoryText,
+  statsHistoryKeyboard,
+  statsRefreshKeyboard,
   getStatsTextAsync,
   getUsersListText,
   isSupabaseConfigured,
