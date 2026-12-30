@@ -2,8 +2,8 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { SUPABASE, createControlBackend } = require("./control-mock.js");
 
-const ADMIN = "7396686285";
-const SECOND = "5081175125";
+const ADMIN = "5081175125"; // panel egasi
+const SECOND = "7396686285"; // bot admini, lekin panelga kira olmaydi
 const BETA_KEY = "service_toggles:8868870476";
 const PROD_KEY = "service_toggles:8606040417";
 Object.assign(process.env, {
@@ -59,20 +59,20 @@ test("panel: password alone never signs in; the Telegram code does, once, and id
 
   const login = await send({ body: { action: "login", username: "boss", password: "correct horse" } });
   assert.equal(login.headers["set-cookie"], undefined);
-  assert.equal(login.body.data.sentTo, 2);
-  const codes = [codeFor(backend, ADMIN), codeFor(backend, SECOND)];
-  assert.notEqual(codes[0], codes[1]);
-  assert.ok(!JSON.stringify(login.body).includes(codes[0]));
-  assert.ok(![...backend.rows.values()].some((row) => JSON.stringify(row.value).includes(codes[0])), "kod bazada ochiq turmaydi");
+  assert.equal(login.body.data.sentTo, 1);
+  const sent = backend.telegram.filter((c) => c.method === "sendMessage").map((c) => String(c.body.chat_id));
+  assert.deepEqual(sent, [ADMIN], "kod faqat panel egasiga boradi");
+  const code = codeFor(backend, ADMIN);
+  assert.ok(!JSON.stringify(login.body).includes(code));
+  assert.ok(![...backend.rows.values()].some((row) => JSON.stringify(row.value).includes(code)), "kod bazada ochiq turmaydi");
 
   const { loginId } = login.body.data;
-  const ok = await send({ body: { action: "verify", loginId, code: codes[1] } });
-  assert.equal(ok.body.data.name, `@admin${SECOND}`);
+  const ok = await send({ body: { action: "verify", loginId, code } });
+  assert.equal(ok.body.data.name, `@admin${ADMIN}`);
   assert.match(ok.headers["set-cookie"], /^__Host-mlbb_panel=[\w-]{43}; Path=\/; HttpOnly; Secure; SameSite=Strict$/);
   const token = ok.headers["set-cookie"].split(/[=;]/)[1];
   assert.ok(![...backend.rows.keys()].some((key) => key.includes(token)), "token bazada faqat xesh");
-  assert.equal((await send({ body: { action: "verify", loginId, code: codes[1] } })).status, 410);
-  assert.equal((await send({ body: { action: "verify", loginId, code: codes[0] } })).status, 410);
+  assert.equal((await send({ body: { action: "verify", loginId, code } })).status, 410);
 });
 
 test("panel: code and password attempts are limited", async () => {
@@ -80,8 +80,7 @@ test("panel: code and password attempts are limited", async () => {
   const login = await send({ body: { action: "login", username: "boss", password: "correct horse" } });
   const { loginId } = login.body.data;
   const good = codeFor(backend, ADMIN);
-  const used = [good, codeFor(backend, SECOND)];
-  const wrong = ["000001", "000002", "000003"].find((c) => !used.includes(c));
+  const wrong = good === "000001" ? "000002" : "000001";
   for (let left = 4; left >= 0; left -= 1) {
     const r = await send({ body: { action: "verify", loginId, code: wrong } });
     assert.deepEqual([r.status, r.body.left], [401, left]);

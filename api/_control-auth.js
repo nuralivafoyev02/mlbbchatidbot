@@ -2,7 +2,7 @@
 // Umumiy boshqaruv paneli (api/control.js) — kirish va sessiyalar.
 //
 //   1-qadam: login + parol (ADMIN_PANEL_USERNAME / ADMIN_PANEL_PASSWORD).
-//   2-qadam: bot har bir adminga (ADMIN_IDS) Telegram'da O'Z 6 xonali kodini
+//   2-qadam: bot panel egasiga (adminIds) Telegram'da O'Z 6 xonali kodini
 //            yuboradi. Kiritilgan kod qaysi admin ekanini ham aniqlaydi, shuning
 //            uchun sessiya va #admin jurnali aniq odamga bog'lanadi.
 //
@@ -12,7 +12,7 @@
 //   panel_fail:<ip>:<rand>    — parol urinishi (har biri alohida qator)
 //   panel_session:<sha256>    — sessiya; cookie'dagi tokenning faqat xeshi
 // Urinish avval yoziladi, keyin sanaladi — parallel so'rovlar limitni aylanib
-// o'ta olmaydi. Parol almashtirilsa (pv) yoki admin ADMIN_IDS'dan olinsa,
+// o'ta olmaydi. Parol almashtirilsa (pv) yoki admin adminIds'dan olinsa,
 // sessiya o'z-o'zidan kuchini yo'qotadi.
 // ---------------------------------------------------------------------------
 

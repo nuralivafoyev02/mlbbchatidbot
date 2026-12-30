@@ -41,9 +41,10 @@ const BOT_TOKEN = clean(env.TELEGRAM_BOT_TOKEN);
 const OWN_BOT_ID = BOT_TOKEN.split(":")[0];
 const SUPABASE_URL = clean(env.SUPABASE_URL).replace(/\/+$/, "");
 const SERVICE_KEY = [env.SUPABASE_SERVICE_ROLE_KEY, env.SUPABASE_SERVICE_KEY, env.SUPABASE_SECRET_KEY].map(clean).find(Boolean) || "";
-const ADMIN_IDS = clean(env.ADMIN_IDS || "7396686285,5081175125").split(",").map((s) => s.trim()).filter((s) => /^\d{3,20}$/.test(s));
+// Panelga faqat shu odam kiradi: tasdiqlash kodi boshqa adminlarga (ADMIN_IDS) yuborilmaydi.
+const PANEL_ADMIN_IDS = Object.freeze(["5081175125"]); // @vafoyev_n
 
-const auth = createControlAuth({ request: supabaseRequest, adminIds: ADMIN_IDS, sendCode });
+const auth = createControlAuth({ request: supabaseRequest, adminIds: PANEL_ADMIN_IDS, sendCode });
 let statsCache = new Map();
 
 module.exports = async function handler(req, res) {
