@@ -4644,6 +4644,11 @@ test("stats history: button swaps with back, every field shown, fits one message
   assert.ok(plain(getJebrayHistoryText({ ok: true, history: daily })) <= 4096);
   assert.ok(plain(getJebrayHistoryText({ ok: true, history: Array(50).fill({ ...row, endpoint: "x".repeat(90) }) })) <= 4096);
 
+  // Yangi yozuv bo'lmasa ham yangilash ko'rinadi.
+  const at = Date.parse("2026-12-30T13:05:09Z");
+  assert.match(getJebrayHistoryText({ ok: true, history: [row] }, at), /Yangilandi: 18:05:09/);
+  assert.notEqual(getJebrayHistoryText({ ok: true, history: [row] }, at), getJebrayHistoryText({ ok: true, history: [row] }, at + 1000));
+
   assert.match(getJebrayHistoryText({ ok: false, reason: "timeout" }), /timeout/);
   assert.match(getJebrayHistoryText({ ok: true, history: [] }), /Hali so'rovlar yo'q/);
 });

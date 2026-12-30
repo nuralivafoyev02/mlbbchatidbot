@@ -1771,7 +1771,8 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
     }
   }
 
-  await answerCallbackQuery(callbackQuery.id);
+  // Tarix Jebray javobini kutadi — bosilgani darhol bilinsin.
+  await answerCallbackQuery(callbackQuery.id, data === "stats_history" ? "⏳ Tarix yuklanmoqda…" : "");
 
   if (!chatId) {
     return;
@@ -7228,8 +7229,10 @@ function jebrayHistoryTime(value) {
   return formatted ? { date, time } : { date: "Sana noma'lum", time: clipText(String(value || "—"), 20) };
 }
 
-function getJebrayHistoryText(result) {
-  const title = "📋 <b>Jebray API tarixi</b>";
+function getJebrayHistoryText(result, now = Date.now()) {
+  // Soniyali vaqt: yangi yozuv bo'lmasa ham "Yangilash" postni o'zgartiradi.
+  const clock = new Date(now + 5 * 60 * 60 * 1000).toISOString().slice(11, 19);
+  const title = `📋 <b>Jebray API tarixi</b>\n🕒 Yangilandi: ${clock}`;
 
   if (!result?.ok) {
     return [title, blockquoteLines([
@@ -8118,9 +8121,10 @@ async function handleApiTokenRevokeCallback(callbackQuery, data) {
   }
 }
 
-async function answerCallbackQuery(callbackQueryId) {
+async function answerCallbackQuery(callbackQueryId, text = "") {
   return telegram("answerCallbackQuery", {
     callback_query_id: callbackQueryId,
+    ...(text ? { text } : {}),
   });
 }
 
