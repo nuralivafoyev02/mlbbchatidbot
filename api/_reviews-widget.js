@@ -48,10 +48,10 @@ const WIDGET_CSS = `
     .rv-open:active { transform: scale(.96); }
     .rv-open.off { opacity: 0; pointer-events: none; visibility: hidden; }
     .rv-back {
-      position: fixed; inset: 0; z-index: 1100; display: flex; align-items: flex-start; padding: calc(16px + var(--top-space, 0px)) 16px calc(16px + var(--safe-bottom, 0px));
+      position: fixed; inset: 0; z-index: 1100; display: flex; padding: calc(16px + var(--top-space, 0px)) 16px calc(16px + var(--safe-bottom, 0px));
       overflow-y: auto; background: var(--backdrop); animation: rvFade .2s ease-out both;
     }
-    .rv-dlg { width: 100%; max-width: 380px; margin: auto; padding: 18px 16px 16px; transition: transform .24s var(--ease); border-radius: 20px; background: var(--sheet); box-shadow: var(--shadow-pop); animation: rvIn .28s var(--ease) backwards; }
+    .rv-dlg { width: 100%; max-width: 380px; margin: auto; padding: 18px 16px 16px; transition: transform .28s var(--ease); will-change: transform; border-radius: 20px; background: var(--sheet); box-shadow: var(--shadow-pop); animation: rvIn .28s var(--ease) backwards; }
     .rv-dlg h3 { font-size: 16px; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; text-align: center; }
     .rv-pick { --gold: #ffb020; display: flex; justify-content: center; gap: 2px; margin: 12px 0; }
     .rv-pick button { position: relative; width: 48px; height: 48px; border: 0; background: none; font-size: 30px; line-height: 1; color: var(--hint); transition: color .15s; -webkit-tap-highlight-color: transparent; }
@@ -183,18 +183,15 @@ function buildWidgetScript(service) {
       }
       function onKey(e) { if (e.key === "Escape" && dialog && !dialog.busy) closeDialog(); }
 
-      // ---- klaviatura: oyna boshidanoq klaviatura egallamaydigan joyda turadi va
-      // balandligi muzlatiladi, shuning uchun klaviatura chiqqanda sakramaydi.
-      // Baribir to'silsa (kichik ekran), kerakli masofaga silliq suriladi.
+      // ---- klaviatura: oyna markazda ochiladi va balandligi muzlatiladi —
+      // ekran kichrayganda markaz birdan ko'chmaydi. Yozish maydoni bosilganda
+      // klaviaturani kutmay, u bilan birga silliq tepaga suriladi (transform).
+      var touch = Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
       function placeDialog() {
-        var box = dialog.box;
-        var full = Math.max(window.innerHeight, (tg && tg.viewportStableHeight) || 0);
+        dialog.full = Math.max(window.innerHeight, (tg && tg.viewportStableHeight) || 0);
         dialog.width = window.innerWidth;
         dialog.node.style.bottom = "auto";
-        dialog.node.style.height = full + "px";
-        if (!dialog.input) return; // yozadigan joyi yo'q — markazda
-        var pad = parseFloat(getComputedStyle(dialog.node).paddingTop) || 0;
-        box.style.marginTop = Math.max(0, Math.round((full * 0.56 - pad - box.offsetHeight) / 2)) + "px";
+        dialog.node.style.height = dialog.full + "px";
       }
       var frame = 0;
       function onViewport() {
@@ -206,11 +203,17 @@ function buildWidgetScript(service) {
           var vv = window.visualViewport;
           var top = vv ? vv.offsetTop : 0;
           var bottom = Math.min(window.innerHeight, vv ? top + vv.height : Infinity, (tg && tg.viewportHeight) || Infinity);
+          var open = bottom - top < dialog.full * 0.85; // klaviatura ochiq
+          if (open) dialog.expect = false; // endi haqiqiy o'lcham ma'lum
+          else if (dialog.expect) bottom = dialog.full * 0.56; // klaviatura yo'lda — odatdagi balandligi
           var pad = parseFloat(getComputedStyle(dialog.node).paddingTop) || 0;
           var y = dialog.box.offsetTop - dialog.node.scrollTop; // transformsiz joyi
-          var shift = Math.min(0, bottom - 8 - y - dialog.box.offsetHeight);
-          shift = Math.max(shift, top + pad - 8 - y);
-          dialog.box.style.transform = shift ? "translateY(" + Math.round(shift) + "px)" : "";
+          var highest = top + pad - 8 - y;
+          var lowest = bottom - 12 - y - dialog.box.offsetHeight;
+          // Taxmin to'g'ri chiqqan bo'lsa ikkinchi marta qimirlamaydi.
+          if (open && dialog.shift < 0 && dialog.shift <= lowest && dialog.shift >= highest) return;
+          dialog.shift = Math.round(Math.max(Math.min(0, lowest), highest));
+          dialog.box.style.transform = dialog.shift ? "translateY(" + dialog.shift + "px)" : "";
         });
       }
       function watchViewport(on) {
@@ -240,7 +243,7 @@ function buildWidgetScript(service) {
         node.appendChild(box);
         // Orqaga tugmasi oyna ochiqligida xizmat jarayonini bekor qilmasin.
         var back = Boolean(tg && tg.BackButton && tg.BackButton.isVisible);
-        dialog = { node: node, box: box, back: back, busy: false, input: null };
+        dialog = { node: node, box: box, back: back, busy: false, input: null, shift: 0, expect: false };
         fillDialog();
         node.addEventListener("click", function (e) {
           if (e.target === node && dialog && !dialog.busy && !(dialog.input && dialog.input.value)) closeDialog();
@@ -299,6 +302,8 @@ function buildWidgetScript(service) {
           });
           var input = dialog.input = el("textarea");
           input.maxLength = 500;
+          input.addEventListener("focus", function () { if (dialog && touch) { dialog.expect = true; onViewport(); } });
+          input.addEventListener("blur", function () { if (dialog) { dialog.expect = false; onViewport(); } });
           input.placeholder = w.placeholder;
           input.setAttribute("aria-label", w.placeholder);
           var save = el("button", "btn primary", w.save);
