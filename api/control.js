@@ -50,7 +50,7 @@ let statsCache = new Map();
 const NODE_ACTIONS = Object.freeze({
   node_status: () => nodeStatus(),
   node_sync_menu: async () => ({ synced: await syncOwnMenu() }),
-  node_review_test: async () => ({ sent: await sendOwnReviewTest() }),
+  node_review_test: () => sendOwnReviewTest(),
 });
 
 module.exports = async function handler(req, res) {
@@ -195,20 +195,26 @@ async function handleReviewChange(res, session, action, body) {
 async function sendOwnReviewTest() {
   const id = PANEL_ADMIN_IDS[0];
   const users = await soft(supabaseRequest(`/bot_users?user_id=eq.${id}&select=first_name,preferred_language&limit=1`), "review_test");
-  return reviews.askForReview({
+  let premium = false; // Telegram tugmalardagi premium ikonkani qabul qildimi
+  const sent = await reviews.askForReview({
     request: supabaseRequest,
-    send: (params) => telegram("sendMessage", params),
+    send: async (params) => {
+      const message = await telegram("sendMessage", params);
+      premium = Boolean(message?.reply_markup?.inline_keyboard?.flat().every((b) => b.icon_custom_emoji_id));
+      return message;
+    },
     user: { id, first_name: users?.[0]?.first_name },
     service: "change_email",
     lang: users?.[0]?.preferred_language || "uz",
   });
+  return { sent, premium };
 }
 
 async function handleReviewTest(res, body) {
   const bot = findBot(body.bot);
   if (!bot) return json(res, 400, { ok: false, error: "invalid_request" });
-  const sent = bot.id === OWN_BOT_ID ? await sendOwnReviewTest() : (await callPeer(bot, "node_review_test")).data?.sent;
-  return sent ? json(res, 200, { ok: true, data: { sent } }) : json(res, 502, { ok: false, error: "review_not_sent" });
+  const data = bot.id === OWN_BOT_ID ? await sendOwnReviewTest() : (await callPeer(bot, "node_review_test")).data;
+  return data?.sent ? json(res, 200, { ok: true, data }) : json(res, 502, { ok: false, error: "review_not_sent" });
 }
 
 // Telegram'dagi "/" menyusi o'chirilgan buyruqni ko'rsatmasin.

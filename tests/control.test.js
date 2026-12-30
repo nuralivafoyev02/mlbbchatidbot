@@ -239,6 +239,7 @@ test("panel: a test rating request goes only to the panel owner, from the chosen
   const message = backend.telegram.pop().body;
   assert.equal(String(message.chat_id), ADMIN);
   assert.match(JSON.stringify(message.reply_markup), /rv:1:5/);
+  assert.ok(message.reply_markup.inline_keyboard[0].every((b) => b.icon_custom_emoji_id === "5897692655273383739"));
   assert.equal(backend.peers.length, 0);
 
   backend.state.peer = () => new Response(JSON.stringify({ ok: true, data: { sent: true } }));
