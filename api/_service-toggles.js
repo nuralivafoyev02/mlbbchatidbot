@@ -41,6 +41,7 @@ const FEATURES = Object.freeze([
   { id: "device_logout", group: "services", title: "Qurilmalardan chiqish", desc: "Barcha qurilmalardan chiqarish", icon: "phone-flip", command: true },
   { id: "change_email", group: "services", title: "Email almashtirish", desc: "Moonton emailini almashtirish", icon: "envelope-arrow-up", command: true },
   { id: "unbind", group: "services", title: "Platformani uzish", desc: "Google, Facebook, TikTok...", icon: "link-45deg", command: true },
+  { id: "reviews", group: "services", title: "Baho va izohlar", desc: "Xizmatdan keyin 1–5 yulduz so'rash", icon: "star" },
   { id: "shop_limits", group: "shop", title: "Limit sotuvi", desc: "Limit paketlari", icon: "lightning-charge" },
   { id: "shop_firstmail", group: "shop", title: "Firstmail sotuvi", desc: "Pochta do'koni", icon: "envelope" },
   { id: "topup", group: "shop", title: "Balansni to'ldirish", desc: "Yangi to'lovlar (boshlanganlari tugallanadi)", icon: "wallet2" },

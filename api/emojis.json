@@ -48,6 +48,7 @@
   },
   "_buttonIcons_comment": "Faqat tugmalar uchun (icon_custom_emoji_id, Bot API 9.4): tugma matni shu emoji bilan boshlansa — premium ikonka qo'yiladi va emoji matndan olinadi (api/_tg-buttons.js). Bu yerda yo'q emojilar 'premium' xaritasidan olinadi. ID'lar fearpin-node botidan.",
   "buttonIcons": {
+    "⭐": "5440679633576023362",
     "⬅️": "5830060857530257978",
     "➡️": "5886334622849044906",
     "💰": "5316711376876485361",

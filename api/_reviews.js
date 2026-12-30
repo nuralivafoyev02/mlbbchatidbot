@@ -1,0 +1,271 @@
+// ---------------------------------------------------------------------------
+// Pullik xizmatlar bahosi va izohlari (supabase/038_service_reviews.sql).
+//
+// 1. Xizmat muvaffaqiyatli tugadi → api/account.js askForReview(): qator
+//    yoziladi va bot chatiga 1–5 yulduzli tugmalar boradi.
+// 2. Baho, izoh va anonimlik tugmalari → api/bot.js (handleReviewCallback).
+// 3. Izohlar xizmat Mini App'ining pastida ko'rinadi (api/_reviews-widget.js).
+//
+// Har bir foydalanish — alohida qator. 038 qo'llanmagan bo'lsa qator yozilmaydi
+// va hech narsa so'ralmaydi: xizmatning o'zi bunga bog'liq emas.
+// ---------------------------------------------------------------------------
+const { decorateReplyMarkup, plainReplyMarkup } = require("./_tg-buttons.js");
+const { enrichPremiumEmojis } = require("./_premium-emoji.js");
+
+const REVIEW_SERVICES = Object.freeze(["device_logout", "change_email", "unbind"]);
+const REVIEW_COMMENT_MAX = 500;
+const REVIEW_PAGE = 10;
+const REVIEW_MODE_PREFIX = "rvc:";
+
+const TEXTS = Object.freeze({
+  uz: {
+    device_logout: "Qurilmalardan chiqish",
+    change_email: "Pochta almashtirish",
+    unbind: "Platformani uzish",
+    ask: "⭐ <b>«{service}» xizmatini baholang</b>\n\nQancha ko'p yulduz — shuncha yaxshi.",
+    rated: "{stars}\n<b>«{service}»</b> xizmatiga <b>{rating}/5</b> baho berdingiz. Rahmat!",
+    ask_comment: "💬 Izoh qoldirmoqchi bo'lsangiz, bitta xabar qilib yozing — u xizmat sahifasida ko'rinadi.",
+    skip: "O'tkazib yuborish",
+    anon_on: "🙈 Anonim: yoqilgan",
+    anon_off: "👤 Anonim: o'chirilgan",
+    thanks: "✅ Izohingiz qabul qilindi. Rahmat!",
+    too_long: "Izoh {max} belgidan oshmasin. Qisqaroq yozib yuboring.",
+    failed: "⚠️ Saqlab bo'lmadi. Birozdan keyin qayta urinib ko'ring.",
+  },
+  ru: {
+    device_logout: "Выход с устройств",
+    change_email: "Смена почты",
+    unbind: "Отвязка платформы",
+    ask: "⭐ <b>Оцените услугу «{service}»</b>\n\nЧем больше звёзд, тем лучше.",
+    rated: "{stars}\nВы оценили услугу <b>«{service}»</b> на <b>{rating}/5</b>. Спасибо!",
+    ask_comment: "💬 Если хотите оставить отзыв, напишите его одним сообщением — он появится на странице услуги.",
+    skip: "Пропустить",
+    anon_on: "🙈 Анонимно: вкл",
+    anon_off: "👤 Анонимно: выкл",
+    thanks: "✅ Ваш отзыв принят. Спасибо!",
+    too_long: "Отзыв не должен быть длиннее {max} символов. Отправьте текст покороче.",
+    failed: "⚠️ Не удалось сохранить. Попробуйте ещё раз чуть позже.",
+  },
+  en: {
+    device_logout: "Device logout",
+    change_email: "Email change",
+    unbind: "Platform unlink",
+    ask: "⭐ <b>Rate the “{service}” service</b>\n\nMore stars means better.",
+    rated: "{stars}\nYou rated <b>“{service}”</b> <b>{rating}/5</b>. Thank you!",
+    ask_comment: "💬 To leave a comment, send it as one message. It will appear on the service page.",
+    skip: "Skip",
+    anon_on: "🙈 Anonymous: on",
+    anon_off: "👤 Anonymous: off",
+    thanks: "✅ Your comment was saved. Thank you!",
+    too_long: "Comments can be up to {max} characters. Please send a shorter one.",
+    failed: "⚠️ Could not save it. Please try again a little later.",
+  },
+  id: {
+    device_logout: "Keluar perangkat",
+    change_email: "Ganti email",
+    unbind: "Lepas platform",
+    ask: "⭐ <b>Beri nilai layanan “{service}”</b>\n\nMakin banyak bintang, makin bagus.",
+    rated: "{stars}\nKamu memberi <b>“{service}”</b> nilai <b>{rating}/5</b>. Terima kasih!",
+    ask_comment: "💬 Kalau mau memberi komentar, tulis dalam satu pesan. Komentar akan tampil di halaman layanan.",
+    skip: "Lewati",
+    anon_on: "🙈 Anonim: aktif",
+    anon_off: "👤 Anonim: nonaktif",
+    thanks: "✅ Komentar kamu sudah disimpan. Terima kasih!",
+    too_long: "Komentar maksimal {max} karakter. Kirim yang lebih pendek.",
+    failed: "⚠️ Gagal menyimpan. Coba lagi sebentar lagi.",
+  },
+  mn: {
+    device_logout: "Төхөөрөмжөөс гарах",
+    change_email: "Имэйл солих",
+    unbind: "Платформ салгах",
+    ask: "⭐ <b>«{service}» үйлчилгээг үнэлнэ үү</b>\n\nОд олон байх тусам сайн.",
+    rated: "{stars}\nТа <b>«{service}»</b> үйлчилгээг <b>{rating}/5</b> гэж үнэллээ. Баярлалаа!",
+    ask_comment: "💬 Сэтгэгдэл үлдээх бол нэг мессежээр бичээрэй. Энэ нь үйлчилгээний хуудсанд харагдана.",
+    skip: "Алгасах",
+    anon_on: "🙈 Нэргүй: асаалттай",
+    anon_off: "👤 Нэргүй: унтраалттай",
+    thanks: "✅ Таны сэтгэгдлийг хүлээн авлаа. Баярлалаа!",
+    too_long: "Сэтгэгдэл {max} тэмдэгтээс хэтрэхгүй байх ёстой. Богинохон бичнэ үү.",
+    failed: "⚠️ Хадгалж чадсангүй. Түр хүлээгээд дахин оролдоно уу.",
+  },
+});
+
+function reviewText(lang, key, vars = {}) {
+  const map = TEXTS[lang] || TEXTS.uz;
+  return map[key].replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ""));
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+const starsOf = (rating) => "⭐".repeat(rating);
+
+// --- Tugmalar ---------------------------------------------------------------
+// rv:<id>:<1-5> — baho; rva:<id>:<0|1> — anonimlik; rvs:<id> — izohsiz tugatish.
+function ratingKeyboard(reviewId) {
+  return {
+    inline_keyboard: [[1, 2, 3, 4, 5].map((n) => ({ text: `⭐ ${n}`, callback_data: `rv:${reviewId}:${n}` }))],
+  };
+}
+
+function commentKeyboard(lang, reviewId, anonymous) {
+  return {
+    inline_keyboard: [
+      [{ text: reviewText(lang, anonymous ? "anon_on" : "anon_off"), callback_data: `rva:${reviewId}:${anonymous ? 0 : 1}` }],
+      [{ text: reviewText(lang, "skip"), callback_data: `rvs:${reviewId}` }],
+    ],
+  };
+}
+
+function parseReviewCallback(data) {
+  const match = /^(rv|rva|rvs):(\d{1,18})(?::(\d))?$/.exec(String(data || ""));
+  if (!match) return null;
+  const [, kind, id, value] = match;
+  if (kind === "rv") return /^[1-5]$/.test(value || "") ? { kind: "rate", id, rating: Number(value) } : null;
+  if (kind === "rva") return /^[01]$/.test(value || "") ? { kind: "anonymous", id, anonymous: value === "1" } : null;
+  return value === undefined ? { kind: "skip", id } : null;
+}
+
+function parseReviewMode(mode) {
+  return /^rvc:(\d{1,18})$/.exec(String(mode || ""))?.[1] || null;
+}
+
+// Izoh hammaga ko'rinadi: ichida yozilgan email yashiriladi.
+function cleanComment(value) {
+  return String(value ?? "")
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ")
+    .replace(/([^\s@]{1,2})[^\s@]*@([^\s@]+\.[^\s@]+)/g, "$1***@$2")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\s*\n\s*/g, "\n")
+    .trim();
+}
+
+// ID + server yoki kod kabi faqat raqamli xabar izoh emas — odam boshqa
+// funksiyaga o'tgan.
+function looksLikeComment(text) {
+  return /\p{L}|\p{Extended_Pictographic}/u.test(String(text || "").replace(/\d/g, ""));
+}
+
+// --- Baza (request — Supabase REST: (path, { method, body, prefer })) --------
+const RETURN_ROW = "return=representation";
+const firstRow = (rows) => (Array.isArray(rows) ? rows[0] : null) || null;
+
+async function createReview(request, user, service) {
+  if (!REVIEW_SERVICES.includes(service)) return null;
+  const row = firstRow(await request("/service_reviews?select=id", {
+    method: "POST",
+    prefer: RETURN_ROW,
+    body: { service, user_id: String(user.id), first_name: String(user.first_name || "").trim().slice(0, 64) || null },
+  }));
+  return row?.id ? String(row.id) : null;
+}
+
+// Faqat o'ziniki va faqat bir marta: aks holda null.
+async function saveRating(request, userId, reviewId, rating) {
+  return firstRow(await request(`/service_reviews?id=eq.${reviewId}&user_id=eq.${encodeURIComponent(String(userId))}&rating=is.null&select=id,service,rating`, {
+    method: "PATCH",
+    prefer: RETURN_ROW,
+    body: { rating, rated_at: new Date().toISOString() },
+  }));
+}
+
+async function saveComment(request, userId, reviewId, comment) {
+  return firstRow(await request(`/service_reviews?id=eq.${reviewId}&user_id=eq.${encodeURIComponent(String(userId))}&rating=not.is.null&comment=is.null&select=id,service,rating`, {
+    method: "PATCH",
+    prefer: RETURN_ROW,
+    body: { comment },
+  }));
+}
+
+async function loadAnonymous(request, userId) {
+  const row = firstRow(await request(`/service_review_prefs?user_id=eq.${encodeURIComponent(String(userId))}&select=anonymous&limit=1`));
+  return row?.anonymous === true;
+}
+
+async function saveAnonymous(request, userId, anonymous) {
+  await request("/service_review_prefs?on_conflict=user_id", {
+    method: "POST",
+    prefer: "resolution=merge-duplicates,return=minimal",
+    body: { user_id: String(userId), anonymous: Boolean(anonymous), updated_at: new Date().toISOString() },
+  });
+}
+
+async function listReviews(request, service, offset = 0) {
+  const data = await request("/rpc/service_reviews_list", {
+    method: "POST",
+    body: { p_service: service, p_limit: REVIEW_PAGE, p_offset: offset },
+  });
+  const items = Array.isArray(data?.items) ? data.items : [];
+  const count = Number(data?.count) || 0;
+  return {
+    count,
+    average: Number(data?.average) || 0,
+    items: items.map((r) => ({
+      rating: Number(r.rating),
+      comment: r.comment || "",
+      anonymous: r.anonymous === true,
+      name: r.anonymous === true ? "" : String(r.name || ""),
+      rated_at: r.rated_at || null,
+    })),
+    hasMore: offset + items.length < count,
+  };
+}
+
+// --- Xabarlar ---------------------------------------------------------------
+// send(params) — Telegram sendMessage: natija yoki null (rad etilgan).
+async function askForReview({ request, send, user, service, lang }) {
+  const reviewId = await createReview(request, user, service);
+  if (!reviewId) return false;
+  const markup = ratingKeyboard(reviewId);
+  const message = {
+    chat_id: String(user.id),
+    text: enrichPremiumEmojis(reviewText(lang, "ask", { service: reviewText(lang, service) })),
+    parse_mode: "HTML",
+  };
+  // Premium ikonka rad etilsa — oddiy tugmalar bilan.
+  return Boolean(await send({ ...message, reply_markup: decorateReplyMarkup(markup) }) || await send({ ...message, reply_markup: plainReplyMarkup(markup) }));
+}
+
+function ratedText(lang, service, rating) {
+  return reviewText(lang, "rated", { service: reviewText(lang, service), stars: starsOf(rating), rating });
+}
+
+// Asosiy guruhga: kim qaysi xizmatni necha yulduzga baholadi / nima yozdi.
+function buildMainGroupReviewText(user, { service, rating, comment = "", anonymous = false }) {
+  const mention = user.username
+    ? `@${escapeHtml(user.username)}`
+    : `<a href="tg://user?id=${escapeHtml(user.id)}">${escapeHtml(user.first_name || "Foydalanuvchi")}</a>`;
+  const name = `<b>«${escapeHtml(reviewText("uz", service))}»</b>`;
+  return [
+    comment ? `#izoh #${service}` : `#baho #${service}`,
+    comment
+      ? `💬 ${mention} ${name} xizmatiga izoh yozdi (${rating}/5):`
+      : `${starsOf(rating)} ${mention} ${name} xizmatini <b>${rating} yulduz</b>ga baholadi.`,
+    comment ? `<blockquote>${escapeHtml(comment)}</blockquote>` : "",
+    anonymous ? "🙈 Mini App'da ismi yashirilgan (anonim)." : "",
+  ].filter(Boolean).join("\n");
+}
+
+module.exports = {
+  REVIEW_COMMENT_MAX,
+  REVIEW_MODE_PREFIX,
+  REVIEW_SERVICES,
+  TEXTS,
+  askForReview,
+  buildMainGroupReviewText,
+  cleanComment,
+  commentKeyboard,
+  createReview,
+  listReviews,
+  loadAnonymous,
+  looksLikeComment,
+  parseReviewCallback,
+  parseReviewMode,
+  ratedText,
+  ratingKeyboard,
+  reviewText,
+  saveAnonymous,
+  saveComment,
+  saveRating,
+};

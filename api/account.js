@@ -24,6 +24,8 @@ const shopOrders = require("./_shop-orders.js");
 const walletLib = require("./_wallet.js");
 const cabinetGroups = require("./_cabinet-groups.js");
 const referral = require("./_referral.js");
+const reviews = require("./_reviews.js");
+const { injectReviews } = require("./_reviews-widget.js");
 const {
   createShopNotifier,
   buildFirstmailBuyText,
@@ -102,9 +104,10 @@ const ACTION_FEATURES = Object.freeze({
   buy_firstmail: "shop_firstmail",
   buy_limit: "shop_limits",
   topup_create: "topup",
+  reviews: "reviews",
 });
 // Butun bot o'chirilganda ham ishlaydi (pul va boshlangan jarayonlar).
-const ALWAYS_ON_ACTIONS = new Set(["topup_check", "topup_cancel", "wallet", "logout", "avatar", "set_lang", "device_logout", "change_email", "unbind", "dl_bootstrap", "ce_bootstrap", "ub_bootstrap"]);
+const ALWAYS_ON_ACTIONS = new Set(["topup_check", "topup_cancel", "wallet", "logout", "avatar", "set_lang", "set_review_anonymous", "device_logout", "change_email", "unbind", "dl_bootstrap", "ce_bootstrap", "ub_bootstrap"]);
 
 function pausedFeature(action, toggles, userId) {
   if (toggles.bot === false && !isAdminUser(userId) && !ALWAYS_ON_ACTIONS.has(action)) return "bot";
@@ -213,6 +216,12 @@ module.exports = async function handler(req, res) {
       // Kabinet → Sozlamalar: til (bot bilan umumiy — bot_users.preferred_language).
       case "set_lang":
         return await handleSetLang(res, ctx);
+      // Xizmat sahifasi pastidagi izohlar (api/_reviews-widget.js).
+      case "reviews":
+        return await handleReviews(res, ctx);
+      // Kabinet → Sozlamalar: "Anonim izoh".
+      case "set_review_anonymous":
+        return await handleSetReviewAnonymous(res, ctx);
       case "account_add":
         return await handleAccountAdd(res, ctx);
       case "account_remove":
@@ -448,6 +457,53 @@ async function logServiceEvent({ config, user, body }, service, journal, outcome
   }
 }
 
+// Xizmat bajarildi — bot chatida baho so'raladi (api/_reviews.js). Best effort:
+// xizmat natijasiga hech qachon ta'sir qilmaydi.
+async function requestServiceReview(config, user, service) {
+  if (!config.botToken) return;
+  try {
+    const toggles = await serviceToggles.loadServiceToggles(storeRequest(config), config.serviceTogglesKey);
+    if (toggles.reviews === false) return;
+    const [lang, who] = await Promise.all([
+      loadPreferredLanguage(config, user),
+      user.first_name ? user : loadLaunchUser(config, String(user.id)),
+    ]);
+    await reviews.askForReview({
+      request: storeRequest(config),
+      send: (params) => telegramBotApi(config, "sendMessage", params),
+      user: who,
+      service,
+      lang,
+    });
+  } catch (error) {
+    console.error("[REVIEW_ASK]", service, error?.message);
+  }
+}
+
+async function handleReviews(res, { config, body }) {
+  const service = String(body.service || "");
+  if (!reviews.REVIEW_SERVICES.includes(service)) return json(res, 400, { ok: false, error: "invalid_input" });
+  const offset = Math.max(0, Math.min(Number.parseInt(body.offset, 10) || 0, 100000));
+  try {
+    return json(res, 200, { ok: true, ...(await reviews.listReviews(storeRequest(config), service, offset)) });
+  } catch (error) {
+    // 038 migratsiyasi hali qo'llanmagan yoki baza javob bermadi — blok ko'rinmaydi.
+    console.error("[REVIEWS_LIST]", error?.message);
+    return json(res, 503, { ok: false, error: "reviews_unavailable" });
+  }
+}
+
+async function handleSetReviewAnonymous(res, { config, user, body }) {
+  if (typeof body.value !== "boolean") return json(res, 400, { ok: false, error: "invalid_input" });
+  try {
+    await reviews.saveAnonymous(storeRequest(config), user.id, body.value);
+  } catch (error) {
+    console.error("[REVIEW_ANONYMOUS]", error?.message);
+    return json(res, 502, { ok: false, error: "save_failed" });
+  }
+  return json(res, 200, { ok: true, anonymous: body.value });
+}
+
 async function logResellerUsage(config, user, action) {
   try {
     await supabaseRequest(config, "/bot_usage_events", {
@@ -564,7 +620,8 @@ async function handleDeviceLogout(res, { config, user, body, journal = {} }) {
       const result = await requestDeviceLogout(body, { apiKey: config.resellerApiKey });
       if (isFinal) {
         await Promise.allSettled([
-          notifyDeviceLogoutDone(config, user, { email: input.email, price, balance: chargedBalance }),
+          notifyDeviceLogoutDone(config, user, { email: input.email, price, balance: chargedBalance })
+            .finally(() => requestServiceReview(config, user, "device_logout")),
           logResellerUsage(config, user, "device_logout"),
         ]);
         return json(res, 200, { ...result, chargedAmount: price, balance: chargedBalance, email: maskEmail(input.email) });
@@ -783,7 +840,8 @@ async function handleChangeEmail(res, { config, user, body, journal = {} }) {
       const newEmail = result.newEmail || shownNew;
       Object.assign(journal, { email: oldEmail, newEmail });
       await Promise.allSettled([
-        notifyChangeEmailDone(config, user, { oldEmail, newEmail, price, balance: chargedBalance }),
+        notifyChangeEmailDone(config, user, { oldEmail, newEmail, price, balance: chargedBalance })
+          .finally(() => requestServiceReview(config, user, "change_email")),
         logResellerUsage(config, user, "change_email"),
       ]);
       return json(res, 200, {
@@ -1021,7 +1079,8 @@ async function handleUnbind(res, { config, user, body, journal = {} }) {
     if (!isFinal) return json(res, 200, { ok: true, step });
 
     await Promise.allSettled([
-      notifyUnbindDone(config, user, { email, platform, price, balance: chargedBalance }),
+      notifyUnbindDone(config, user, { email, platform, price, balance: chargedBalance })
+        .finally(() => requestServiceReview(config, user, "unbind")),
       logResellerUsage(config, user, "unbind"),
     ]);
     return json(res, 200, { ok: true, step, chargedAmount: price, balance: chargedBalance, platform, platforms: result.platforms });
@@ -1294,7 +1353,7 @@ async function handleCabinet(res, { config, user, toggles }) {
   const wallet = createWalletFor(config);
   // Oyna yopilib qolgan to'lovlar — balansni ko'rsatishdan oldin yoziladi.
   await settle(syncUserTopups(config, wallet, user), "TOPUP_SYNC");
-  const [lang, accounts, fullInfo, resetPw, viewers, history, prices, firstmails, orders, balance, walletConfig, topup, paidTopups, transactions, groups] = await Promise.all([
+  const [lang, accounts, fullInfo, resetPw, viewers, history, prices, firstmails, orders, balance, walletConfig, topup, paidTopups, transactions, groups, reviewAnonymous] = await Promise.all([
     loadPreferredLanguage(config, user),
     settle(listUserAccounts(config, userId), "ACCOUNTS"),
     settle(supabaseRpc(config, "get_full_info_quota", { p_user_id: userId }), "FULL_INFO"),
@@ -1314,6 +1373,8 @@ async function handleCabinet(res, { config, user, toggles }) {
     settle(wallet.listPaidTopups(userId, CABINET_HISTORY_LIMIT), "TOPUPS"),
     settle(wallet.listTransactions(userId, CABINET_HISTORY_LIMIT), "TRANSACTIONS"),
     settle(cabinetGroups.createCabinetGroupsStore(storeRequest(config)).list(), "GROUPS"),
+    // 038 migratsiyasi qo'llanmagan bo'lsa — null, UI kalitni ko'rsatmaydi.
+    settle(reviews.loadAnonymous(storeRequest(config), userId), "REVIEW_PREFS"),
   ]);
   const services = await settle(cabinetServices(config, walletConfig, toggles), "SERVICES");
 
@@ -1356,6 +1417,8 @@ async function handleCabinet(res, { config, user, toggles }) {
     groups: (groups || []).map(cabinetGroups.toPublicGroup),
     // Bosh sahifa → "Xizmatlar": device logout / email almashtirish tugmalari.
     services: services || [],
+    // Sozlamalar → "Anonim izoh" (true/false; null — mavjud emas).
+    reviewAnonymous: toggles.reviews === false ? null : reviewAnonymous,
   });
 }
 
@@ -1977,22 +2040,22 @@ function getView(req) {
 
 // "Qurilmalardan chiqish" — alohida yengil sahifa (Arena skripti kerak emas).
 function serveChangeEmail(res) {
-  return serveHtml(res, path.join(__dirname, "change-email.html"), "service", { arena: false });
+  return serveHtml(res, path.join(__dirname, "change-email.html"), "service", { arena: false, reviewsFor: "change_email" });
 }
 
 function serveUnbind(res) {
-  return serveHtml(res, path.join(__dirname, "unbind.html"), "service", { arena: false });
+  return serveHtml(res, path.join(__dirname, "unbind.html"), "service", { arena: false, reviewsFor: "unbind" });
 }
 
 function serveDeviceLogout(res) {
-  return serveHtml(res, path.join(__dirname, "device-logout.html"), "service", { arena: false });
+  return serveHtml(res, path.join(__dirname, "device-logout.html"), "service", { arena: false, reviewsFor: "device_logout" });
 }
 
-function serveHtml(res, filePath, page, { arena = true } = {}) {
+function serveHtml(res, filePath, page, { arena = true, reviewsFor = "" } = {}) {
   const fileName = path.basename(filePath);
   try {
     const shell = injectTelegramShell(fs.readFileSync(filePath, "utf8"), { page });
-    const html = arena ? injectArenaWeb(shell) : shell;
+    const html = arena ? injectArenaWeb(shell) : reviewsFor ? injectReviews(shell, reviewsFor) : shell;
     return res
       .status(200)
       .setHeader("Content-Type", "text/html; charset=utf-8")

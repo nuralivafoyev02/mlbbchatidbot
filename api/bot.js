@@ -195,6 +195,7 @@ const quotaLog = require("./_quota-log.js");
 const limitPrices = require("./_limit-prices.js");
 const redeemLib = require("./_redeem.js");
 const referralLib = require("./_referral.js");
+const reviews = require("./_reviews.js");
 const jebrayReseller = require("./_jebray-reseller.js");
 const tgButtons = require("./_tg-buttons.js");
 const { withCabinetLaunchTokens } = require("./_cabinet-launch.js");
@@ -969,6 +970,12 @@ async function handleMessage(message, updateMeta = {}) {
       }
       // Boshqa matn/buyruq — kutilayotgan yuklama bekor.
       void deleteFmUpload(fmPriceToken).catch(() => {});
+    }
+
+    // Xizmat bahosidan keyin izoh kutilmoqda.
+    const reviewId = reviews.parseReviewMode(userMode);
+    if (reviewId && updateMeta.updateType === "message" && (await handleReviewComment(chatId, user, reviewId, text))) {
+      return;
     }
 
     const mlCodeState = parseMlCodeMode(userMode);
@@ -1958,10 +1965,100 @@ async function handleCallbackQuery(callbackQuery, updateMeta = {}, options = {})
     return;
   }
 
+  const reviewAction = reviews.parseReviewCallback(data);
+  if (reviewAction) {
+    await handleReviewCallback(chatId, user, reviewAction, callbackQuery.message?.message_id);
+    return;
+  }
+
   if (data.startsWith("shop_")) {
     await handleShopCallback(chatId, user, data, callbackQuery.message?.message_id);
     return;
   }
+}
+
+// ---------------------------------------------------------------------------
+// ⭐ Pullik xizmatlar bahosi (api/_reviews.js). So'rovni api/account.js xizmat
+// tugagach yuboradi; bu yerda yulduz, izoh va anonimlik tugmalari ishlanadi.
+// ---------------------------------------------------------------------------
+async function handleReviewCallback(chatId, user, action, messageId) {
+  const lang = getUserLang(user.id);
+
+  if (action.kind === "skip") {
+    if (reviews.parseReviewMode(await resolveUserMode(user.id)) === action.id) clearUserMode(user.id);
+    await safeDeleteMessage(chatId, messageId);
+    return;
+  }
+
+  try {
+    if (action.kind === "anonymous") {
+      await reviews.saveAnonymous(supabaseRequest, user.id, action.anonymous);
+      await telegram("editMessageReplyMarkup", {
+        chat_id: chatId,
+        message_id: messageId,
+        reply_markup: reviews.commentKeyboard(lang, action.id, action.anonymous),
+      }).catch(() => null); // ikki marta bosilgan — "message is not modified"
+      return;
+    }
+
+    const review = await reviews.saveRating(supabaseRequest, user.id, action.id, action.rating);
+    if (!review) return; // baho allaqachon qo'yilgan
+
+    const anonymous = await reviews.loadAnonymous(supabaseRequest, user.id).catch(() => false);
+    rememberUserMode(user.id, `${reviews.REVIEW_MODE_PREFIX}${action.id}`);
+    await editMessageText(chatId, messageId, reviews.ratedText(lang, review.service, review.rating))
+      .catch((error) => console.error("[REVIEW_EDIT]", error.message));
+    await safeSendMessage(chatId, reviews.reviewText(lang, "ask_comment"), reviews.commentKeyboard(lang, action.id, anonymous));
+    await notifyMainGroupReview(user, { service: review.service, rating: review.rating, anonymous });
+  } catch (error) {
+    console.error("[REVIEW_CALLBACK]", action.kind, error.message);
+    await safeSendMessage(chatId, reviews.reviewText(lang, "failed"), null);
+  }
+}
+
+// true — xabar izoh sifatida qabul qilindi (yoki qayta so'raldi). false — bu izoh
+// emas (buyruq, menyu tugmasi, raqamlar): rejim yopiladi va odatdagi yo'l davom etadi.
+async function handleReviewComment(chatId, user, reviewId, text) {
+  const lang = getUserLang(user.id);
+  const isMenuButton = () => MENU_BUTTON_KEYS.some((key) => isTranslatedKeyboardButton(text, key));
+
+  if (/^[/!.]/.test(text) || !reviews.looksLikeComment(text) || isMenuButton()) {
+    clearUserMode(user.id);
+    return false;
+  }
+
+  const comment = reviews.cleanComment(text);
+  if (comment.length > reviews.REVIEW_COMMENT_MAX) {
+    await sendMessage(chatId, reviews.reviewText(lang, "too_long", { max: reviews.REVIEW_COMMENT_MAX }), null);
+    return true;
+  }
+
+  let review;
+  try {
+    review = await reviews.saveComment(supabaseRequest, user.id, reviewId, comment);
+  } catch (error) {
+    console.error("[REVIEW_COMMENT]", error.message);
+    await sendMessage(chatId, reviews.reviewText(lang, "failed"), null);
+    return true;
+  }
+
+  clearUserMode(user.id);
+  if (!review) return false; // izoh allaqachon yozilgan
+
+  await sendMessage(chatId, reviews.reviewText(lang, "thanks"), mainKeyboard(user));
+  const anonymous = await reviews.loadAnonymous(supabaseRequest, user.id).catch(() => false);
+  await notifyMainGroupReview(user, { service: review.service, rating: review.rating, comment, anonymous });
+  return true;
+}
+
+async function notifyMainGroupReview(user, review) {
+  if (!MAIN_GROUP_ID) return;
+  const text = reviews.buildMainGroupReviewText(user, review);
+  const profileButton = {
+    inline_keyboard: [[{ text: t("btn_open_profile", DEFAULT_LANG), url: `tg://user?id=${user.id}` }]],
+  };
+  if (await safeSendMessage(MAIN_GROUP_ID, text, profileButton)) return;
+  await safeSendMessage(MAIN_GROUP_ID, text, null);
 }
 
 async function handleMyProfileRequest(chatId, user, messageId = null) {
@@ -2066,6 +2163,9 @@ const SHOP_EXIT_BUTTON_KEYS = [
   "btn_commands",
   "btn_feedback",
 ];
+
+// Har qanday klaviatura tugmasi (izoh kutilayotganda bosilsa — bu izoh emas).
+const MENU_BUTTON_KEYS = Object.keys(require("./locales/uz.json")).filter((key) => key.startsWith("btn_"));
 
 function shopKeyboard(user = {}) {
   const lang = getUserLang(user.id);
