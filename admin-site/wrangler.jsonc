@@ -13,7 +13,7 @@
   "preview_urls": false,
   "observability": { "enabled": true },
   "vars": {
-    // Panel qaysi muhitdan beriladi. Kod prod'ga chiqqach: https://mlbb.nurali.uz
-    "UPSTREAM": "https://dev-mlbb.nurali.uz"
+    // Panel qaysi muhitdan beriladi (sinash uchun: https://dev-mlbb.nurali.uz).
+    "UPSTREAM": "https://mlbb.nurali.uz"
   }
 }
