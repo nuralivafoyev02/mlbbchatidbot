@@ -51,6 +51,8 @@ const NODE_ACTIONS = Object.freeze({
   node_status: () => nodeStatus(),
   node_sync_menu: async () => ({ synced: await syncOwnMenu() }),
   node_review_test: () => sendOwnReviewTest(),
+  node_review_invite_test: () => sendOwnReviewTest({ service: "unbind", invite: true }),
+  node_review_invite: () => inviteUnaskedCustomers(),
 });
 
 module.exports = async function handler(req, res) {
@@ -192,7 +194,7 @@ async function handleReviewChange(res, session, action, body) {
 }
 
 // Baholash xabarini panel egasining o'ziga yuboradi — xizmat sotib olmasdan sinash uchun.
-async function sendOwnReviewTest() {
+async function sendOwnReviewTest({ service = "change_email", invite = false } = {}) {
   const id = PANEL_ADMIN_IDS[0];
   const users = await soft(supabaseRequest(`/bot_users?user_id=eq.${id}&select=first_name,preferred_language&limit=1`), "review_test");
   let premium = false; // Telegram tugmalardagi premium ikonkani qabul qildimi
@@ -204,10 +206,31 @@ async function sendOwnReviewTest() {
       return message;
     },
     user: { id, first_name: users?.[0]?.first_name },
-    service: "change_email",
+    service,
+    invite,
     lang: users?.[0]?.preferred_language || "uz",
   });
   return { sent, premium };
+}
+
+// Oldingi mijozlardan bir martalik so'rov — faqat prod bot (ular beta botda yo'q).
+async function inviteUnaskedCustomers() {
+  if (OWN_BOT_ID !== findBot("prod").id) return { error: "prod_only" };
+  const adminIds = clean(env.ADMIN_IDS || "7396686285,5081175125").split(",").map(clean);
+  const customers = await reviews.listUnaskedCustomers(supabaseRequest, [...adminIds, ...PANEL_ADMIN_IDS]);
+  const result = { sent: [], failed: [] };
+  for (const user of customers) {
+    const ok = await soft(reviews.askForReview({
+      request: supabaseRequest,
+      send: (params) => telegram("sendMessage", params),
+      user,
+      service: user.service,
+      lang: user.lang,
+      invite: true,
+    }), "review_invite");
+    result[ok ? "sent" : "failed"].push(user.id);
+  }
+  return result;
 }
 
 async function handleReviewTest(res, body) {

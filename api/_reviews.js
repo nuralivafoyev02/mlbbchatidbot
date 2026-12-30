@@ -23,6 +23,7 @@ const TEXTS = Object.freeze({
     device_logout: "Qurilmalardan chiqish",
     change_email: "Pochta almashtirish",
     unbind: "Platformani uzish",
+    invite: "Botimiz xizmat sifatini yaxshilash maqsadida o'zingiz oxirgi marta foydalangan xizmatingizni baholashingizni so'raymiz ☺️\n\nSizdan 1 daqiqa, bizdan yanada yaxshi natijalar 🤓",
     ask: "⭐ <b>«{service}» xizmatini baholang</b>\n\nQancha ko'p yulduz — shuncha yaxshi.",
     rated: "{stars}\n<b>«{service}»</b> xizmatiga <b>{rating}/5</b> baho berdingiz. Rahmat!",
     ask_comment: "💬 Izoh qoldirmoqchi bo'lsangiz, bitta xabar qilib yozing — u xizmat sahifasida ko'rinadi.",
@@ -37,6 +38,7 @@ const TEXTS = Object.freeze({
     device_logout: "Выход с устройств",
     change_email: "Смена почты",
     unbind: "Отвязка платформы",
+    invite: "Чтобы сделать сервис нашего бота лучше, просим вас оценить услугу, которой вы пользовались в последний раз ☺️\n\nС вас 1 минута, с нас ещё лучшие результаты 🤓",
     ask: "⭐ <b>Оцените услугу «{service}»</b>\n\nЧем больше звёзд, тем лучше.",
     rated: "{stars}\nВы оценили услугу <b>«{service}»</b> на <b>{rating}/5</b>. Спасибо!",
     ask_comment: "💬 Если хотите оставить отзыв, напишите его одним сообщением — он появится на странице услуги.",
@@ -51,6 +53,7 @@ const TEXTS = Object.freeze({
     device_logout: "Device logout",
     change_email: "Email change",
     unbind: "Platform unlink",
+    invite: "To make our bot better, we'd like to ask you to rate the service you used last ☺️\n\n1 minute from you, even better results from us 🤓",
     ask: "⭐ <b>Rate the “{service}” service</b>\n\nMore stars means better.",
     rated: "{stars}\nYou rated <b>“{service}”</b> <b>{rating}/5</b>. Thank you!",
     ask_comment: "💬 To leave a comment, send it as one message. It will appear on the service page.",
@@ -65,6 +68,7 @@ const TEXTS = Object.freeze({
     device_logout: "Keluar perangkat",
     change_email: "Ganti email",
     unbind: "Lepas platform",
+    invite: "Untuk meningkatkan kualitas layanan bot kami, mohon beri nilai layanan yang terakhir kamu gunakan ☺️\n\n1 menit darimu, hasil yang lebih baik dari kami 🤓",
     ask: "⭐ <b>Beri nilai layanan “{service}”</b>\n\nMakin banyak bintang, makin bagus.",
     rated: "{stars}\nKamu memberi <b>“{service}”</b> nilai <b>{rating}/5</b>. Terima kasih!",
     ask_comment: "💬 Kalau mau memberi komentar, tulis dalam satu pesan. Komentar akan tampil di halaman layanan.",
@@ -79,6 +83,7 @@ const TEXTS = Object.freeze({
     device_logout: "Төхөөрөмжөөс гарах",
     change_email: "Имэйл солих",
     unbind: "Платформ салгах",
+    invite: "Ботынхоо үйлчилгээг сайжруулахын тулд таны хамгийн сүүлд ашигласан үйлчилгээг үнэлж өгөхийг хүсэж байна ☺️\n\nТанаас 1 минут, биднээс улам сайн үр дүн 🤓",
     ask: "⭐ <b>«{service}» үйлчилгээг үнэлнэ үү</b>\n\nОд олон байх тусам сайн.",
     rated: "{stars}\nТа <b>«{service}»</b> үйлчилгээг <b>{rating}/5</b> гэж үнэллээ. Баярлалаа!",
     ask_comment: "💬 Сэтгэгдэл үлдээх бол нэг мессежээр бичээрэй. Энэ нь үйлчилгээний хуудсанд харагдана.",
@@ -239,6 +244,29 @@ async function listReviews(request, service, offset = 0) {
   };
 }
 
+// Baho so'ralmagan oldingi mijozlar: xizmatni yakunlagan, lekin service_reviews'da
+// qatori yo'q odamlar va ularning OXIRGI xizmati. So'rov yuborilgach qator paydo
+// bo'ladi — shuning uchun qayta chaqirilsa hech kimga ikkinchi marta bormaydi.
+async function listUnaskedCustomers(request, excludeIds = []) {
+  const events = await request("/reseller_service_events?status=eq.success&amount=not.is.null&select=user_id,service&order=id.desc&limit=1000");
+  const last = new Map();
+  for (const e of events) if (!last.has(String(e.user_id))) last.set(String(e.user_id), e.service);
+  for (const id of excludeIds) last.delete(String(id));
+  const ids = [...last.keys()].filter((id) => /^\d{1,18}$/.test(id));
+  if (!ids.length) return [];
+  const [asked, users] = await Promise.all([
+    request(`/service_reviews?user_id=in.(${ids.join(",")})&select=user_id`),
+    request(`/bot_users?user_id=in.(${ids.join(",")})&select=user_id,username,first_name,preferred_language,language_code`),
+  ]);
+  const skip = new Set(asked.map((r) => String(r.user_id)));
+  const byId = new Map(users.map((u) => [String(u.user_id), u]));
+  return ids.filter((id) => !skip.has(id)).map((id) => {
+    const u = byId.get(id) || {};
+    const lang = [u.preferred_language, String(u.language_code || "").slice(0, 2)].find((code) => TEXTS[code]) || "uz";
+    return { id, username: u.username || "", first_name: u.first_name || "", service: last.get(id), lang };
+  });
+}
+
 // --- Boshqaruv paneli --------------------------------------------------------
 // O'chirish — hidden=true: Mini App'da ko'rinmaydi, o'rtacha bahoga kirmaydi,
 // lekin qaytarsa bo'ladi va odam o'sha foydalanishni qayta baholay olmaydi.
@@ -280,13 +308,14 @@ async function adminUpdateReview(request, reviewId, patch) {
 
 // --- Xabarlar ---------------------------------------------------------------
 // send(params) — Telegram sendMessage: natija yoki null (rad etilgan).
-async function askForReview({ request, send, user, service, lang }) {
+// invite — oldingi mijozlarga: so'rov oldidan iltimos matni qo'shiladi.
+async function askForReview({ request, send, user, service, lang, invite = false }) {
   const reviewId = await createReview(request, user, service);
   if (!reviewId) return false;
   const markup = ratingKeyboard(reviewId);
   const message = {
     chat_id: String(user.id),
-    text: enrichPremiumEmojis(reviewText(lang, "ask", { service: reviewText(lang, service) })),
+    text: enrichPremiumEmojis((invite ? `${reviewText(lang, "invite")}\n\n` : "") + reviewText(lang, "ask", { service: reviewText(lang, service) })),
     parse_mode: "HTML",
   };
   // Premium ikonka rad etilsa — oddiy tugmalar bilan.
@@ -328,6 +357,7 @@ module.exports = {
   createReview,
   findReviewable,
   listReviews,
+  listUnaskedCustomers,
   loadAnonymous,
   looksLikeComment,
   parseReviewCallback,

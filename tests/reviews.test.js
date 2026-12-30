@@ -270,6 +270,16 @@ test("reviews: admins rate from the mini app without having used the service, as
   }
 });
 
+test("reviews: past customers are invited once, for their last service, without admins", async () => {
+  const reply = {
+    reseller_service_events: [{ user_id: "5", service: "unbind" }, { user_id: "5", service: "device_logout" }, { user_id: "6", service: "change_email" }, { user_id: "7", service: "unbind" }, { user_id: "1", service: "unbind" }],
+    service_reviews: [{ user_id: 7 }],
+    bot_users: [{ user_id: 5, username: "gojo", first_name: "G", preferred_language: null, language_code: "ru-RU" }, { user_id: 6, preferred_language: "mn", language_code: "en" }],
+  };
+  const list = await reviews.listUnaskedCustomers(async (url) => reply[/^\/(\w+)/.exec(url)[1]], ["1"]);
+  assert.deepEqual(list.map((u) => [u.id, u.service, u.lang]), [["5", "unbind", "ru"], ["6", "change_email", "mn"]]);
+});
+
 test("reviews: switched off in the panel, nothing is asked or shown and the service still works", async () => {
   const x = await setup({ toggles: { reviews: false } });
   try {

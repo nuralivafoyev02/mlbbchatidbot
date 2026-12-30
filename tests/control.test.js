@@ -242,6 +242,16 @@ test("panel: a test rating request goes only to the panel owner, from the chosen
   assert.ok(message.reply_markup.inline_keyboard[0].every((b) => b.icon_custom_emoji_id === "5897692655273383739"));
   assert.equal(backend.peers.length, 0);
 
+  const { peerSignature } = control.__private;
+  const node = (action, ts = Date.now()) => send({ headers: { "x-panel": undefined }, body: { action, ts, sig: peerSignature(action, ts) } });
+  assert.equal((await node("node_review_invite_test")).body.data.sent, true);
+  const invite = backend.telegram.pop().body;
+  assert.equal(String(invite.chat_id), ADMIN);
+  assert.match(invite.text, /Sizdan 1 daqiqa[\s\S]*«Platformani uzish» xizmatini baholang/);
+  const before = backend.telegram.length;
+  assert.equal((await node("node_review_invite")).body.data.error, "prod_only");
+  assert.equal(backend.telegram.length, before, "beta bot mijozlarga yozmaydi");
+
   backend.state.peer = () => new Response(JSON.stringify({ ok: true, data: { sent: true } }));
   assert.equal((await send({ cookie, body: { action: "review_test", bot: "prod" } })).status, 200);
   assert.equal(backend.peers[0].action, "node_review_test");
