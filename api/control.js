@@ -3,7 +3,7 @@
 // shu funksiyaga yo'naltiradi). Prod va beta botni bitta joydan boshqaradi:
 // funksiyalarni yoqish/o'chirish, holat, statistika.
 //
-//   GET  /api/control            — sahifa (api/control.html)
+//   GET  /api/control            — sahifa (api/control-panel.html)
 //   POST /api/control {action}   — amallar; "x-panel: 1" sarlavhasi shart (CSRF)
 //
 // Ikkala bot bitta Supabase'ni ishlatadi, shuning uchun kalitlar to'g'ridan-to'g'ri
@@ -348,7 +348,7 @@ async function sendCode(adminId, { code, ip, device }) {
 // ---------------------------------------------------------------------------
 function servePage(res) {
   const nonce = crypto.randomBytes(16).toString("base64");
-  const html = injectTelegramShell(fs.readFileSync(path.join(__dirname, "control.html"), "utf8"), { page: "control" })
+  const html = injectTelegramShell(fs.readFileSync(path.join(__dirname, "control-panel.html"), "utf8"), { page: "control" })
     .replace(/<script(?=[\s>])/g, () => `<script nonce="${nonce}"`);
   return res
     .status(200)
