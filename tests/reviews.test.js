@@ -222,7 +222,7 @@ test("reviews: commands, menu buttons and IDs are not comments; a long comment i
 test("reviews: rating from the mini app — one per use, only after using the service, listed at once", async () => {
   const x = await setup();
   try {
-    const check = async () => (await x.api({ action: "review_check", service: "unbind" })).body.status;
+    const check = async () => (await x.api({ action: "reviews", service: "unbind" })).body.status;
     const submit = (extra) => x.api({ action: "review_submit", service: "unbind", rating: 5, comment: "Ajoyib", ...extra });
     assert.equal(await check(), "no_use");
     assert.deepEqual([(await submit()).status, (await submit()).body.error], [409, "no_use"]);
@@ -236,7 +236,9 @@ test("reviews: rating from the mini app — one per use, only after using the se
     assert.deepEqual([saved.status, saved.body.list.count, saved.body.list.items[0].comment, saved.body.list.items[0].name], [200, 1, "Ajoyib", "Ali <b>"]);
     assert.equal(x.group().length, 1, "guruhga bitta xabar");
     assert.match(x.group()[0], /#baho #izoh #unbind\n⭐{5} @ali_uz[\s\S]*<blockquote>Ajoyib/);
+    assert.equal(saved.body.status, "already");
     assert.equal(await check(), "already");
+    assert.equal((await x.api({ action: "reviews", service: "unbind", offset: 10 })).body.status, undefined, "keyingi sahifalarda so'ralmaydi");
     assert.equal((await submit()).body.error, "already");
 
     // Yangi foydalanish — kutayotgan qator to'ldiriladi, botdagi tugma endi ishlamaydi.
@@ -257,7 +259,7 @@ test("reviews: switched off in the panel, nothing is asked or shown and the serv
     const done = await x.api({ action: "change_email", step: "confirm", session: start.body.session, code: "123456", email: "old@gmail.com" });
     assert.equal(done.status, 200);
     assert.equal((await x.rows()).length, 0);
-    for (const action of ["reviews", "review_check", "review_submit"]) assert.equal((await x.api({ action, service: "change_email", rating: 5 })).status, 503);
+    for (const action of ["reviews", "review_submit"]) assert.equal((await x.api({ action, service: "change_email", rating: 5 })).status, 503);
     assert.equal((await x.api({ action: "cabinet" })).body.reviewAnonymous, null);
   } finally {
     await x.close();

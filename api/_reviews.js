@@ -184,11 +184,14 @@ async function saveComment(request, userId, reviewId, comment) {
 // yo'q), "already" (oxirgi foydalanish baholangan), "no_use" (foydalanmagan).
 async function findReviewable(request, userId, service) {
   const user = encodeURIComponent(String(userId));
-  const pending = firstRow(await request(`/service_reviews?user_id=eq.${user}&service=eq.${service}&rating=is.null&select=id&order=id.desc&limit=1`));
+  const [pending, any, used] = (await Promise.all([
+    request(`/service_reviews?user_id=eq.${user}&service=eq.${service}&rating=is.null&select=id&order=id.desc&limit=1`),
+    request(`/service_reviews?user_id=eq.${user}&service=eq.${service}&select=id&limit=1`),
+    // amount faqat pul yechilgan (yakunlangan) bosqichda yoziladi.
+    request(`/reseller_service_events?user_id=eq.${user}&service=eq.${service}&status=eq.success&amount=not.is.null&select=id&limit=1`),
+  ])).map(firstRow);
   if (pending) return { status: "ok", id: String(pending.id) };
-  if (firstRow(await request(`/service_reviews?user_id=eq.${user}&service=eq.${service}&select=id&limit=1`))) return { status: "already" };
-  // amount faqat pul yechilgan (yakunlangan) bosqichda yoziladi.
-  const used = firstRow(await request(`/reseller_service_events?user_id=eq.${user}&service=eq.${service}&status=eq.success&amount=not.is.null&select=id&limit=1`));
+  if (any) return { status: "already" };
   return used ? { status: "ok", id: null } : { status: "no_use" };
 }
 

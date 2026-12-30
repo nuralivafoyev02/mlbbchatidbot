@@ -91,9 +91,9 @@ function buildWidgetScript(service) {
       var loading = false;
       var openBtn = root.querySelector(".rv-open");
       var dialog = null;
-      var status = ""; // oxirgi ma'lum holat: ok | already | no_use ("" — hali noma'lum)
-      var checking = false;
-      var checkNo = 0;
+      // ok | already | no_use — sahifa ochilganda izohlar bilan birga keladi; tugma
+      // shundan keyin chiqadi. "" (tekshirib bo'lmadi) — saqlashda server aytadi.
+      var status = "";
 
       function words() { return TEXTS[document.documentElement.lang] || TEXTS.uz; }
       function launchToken() { try { return sessionStorage.getItem("cabinet_lt") || ""; } catch (e) { return ""; } }
@@ -159,20 +159,6 @@ function buildWidgetScript(service) {
       }
       function onKey(e) { if (e.key === "Escape" && dialog && !dialog.busy) closeDialog(); }
 
-      // Baholash mumkinligi oldindan (tugma ko'ringanda) so'raladi, oyna esa
-      // javobni kutmaydi: ochiq turgan bo'lsa, ichi javobga qarab almashadi.
-      function check() {
-        if (checking) return;
-        checking = true;
-        var no = ++checkNo;
-        post("review_check").catch(function () { return { ok: false }; }).then(function (r) {
-          checking = false;
-          if (no !== checkNo || !r.ok) return; // eskirgan yoki xato — saqlashda server baribir tekshiradi
-          status = r.status;
-          if (dialog && !dialog.busy && dialog.status !== status) fillDialog();
-        });
-      }
-
       function openDialog() {
         var node = el("div", "rv-back");
         var box = el("div", "rv-dlg");
@@ -182,7 +168,7 @@ function buildWidgetScript(service) {
         node.appendChild(box);
         // Orqaga tugmasi oyna ochiqligida xizmat jarayonini bekor qilmasin.
         var back = Boolean(tg && tg.BackButton && tg.BackButton.isVisible);
-        dialog = { node: node, box: box, back: back, busy: false, status: "", input: null };
+        dialog = { node: node, box: box, back: back, busy: false, input: null };
         fillDialog();
         node.addEventListener("click", function (e) {
           if (e.target === node && dialog && !dialog.busy && !(dialog.input && dialog.input.value)) closeDialog();
@@ -196,10 +182,8 @@ function buildWidgetScript(service) {
       function fillDialog() {
         var w = words();
         var rating = 0;
-        var shown = dialog.status = status || "ok";
+        var shown = status || "ok";
         var box = dialog.box;
-        box.textContent = "";
-        dialog.input = null;
         var heading = el("h3", "", w.rate_title.replace("{s}", NAMES[document.documentElement.lang] || NAMES.uz));
         heading.id = "rvTitle";
         box.appendChild(heading);
@@ -240,7 +224,6 @@ function buildWidgetScript(service) {
           save.addEventListener("click", function () {
             if (!dialog || dialog.busy) return;
             dialog.busy = true;
-            checkNo += 1; // yo'ldagi tekshiruv javobi endi eskirgan
             message.textContent = "";
             save.disabled = cancel.disabled = true;
             save.classList.add("busy");
@@ -256,7 +239,7 @@ function buildWidgetScript(service) {
                 message.textContent = known ? w[r.error] : w.failed;
                 return;
               }
-              status = "already";
+              status = r.status;
               closeDialog();
               try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) { /* eski mijoz */ }
               if (r.list) { data = r.list; draw(); }
@@ -276,14 +259,13 @@ function buildWidgetScript(service) {
       openBtn.addEventListener("click", function () {
         if (dialog) return;
         openDialog();
-        if (status !== "ok") check(); // xizmat hozirgina tugagan bo'lishi mumkin
       });
+      // Xizmat shu sahifada hozirgina yakunlandi — endi baholash mumkin.
+      window.addEventListener("service-done", function () { status = "ok"; });
       // Tugma izohlar bloki ekranda ko'ringanda chiqadi — xizmat formasini yopmaydi.
       if (window.IntersectionObserver) {
         new IntersectionObserver(function (entries) {
-          var seen = entries[entries.length - 1].isIntersecting;
-          openBtn.classList.toggle("off", !seen);
-          if (seen && !status) check();
+          openBtn.classList.toggle("off", !entries[entries.length - 1].isIntersecting);
         }, { rootMargin: "0px 0px -56px 0px" }).observe(root);
       }
 
@@ -293,6 +275,7 @@ function buildWidgetScript(service) {
         more.disabled = true;
         post("reviews", { offset: data.items.length }).then(function (r) {
           if (!r.ok) return;
+          if (r.status) status = r.status;
           data = { items: data.items.concat(r.items), count: r.count, average: r.average, hasMore: r.hasMore };
           draw();
         }).catch(function () { /* izohlar shart emas — xizmat ishlayveradi */ }).then(function () {

@@ -105,7 +105,6 @@ const ACTION_FEATURES = Object.freeze({
   buy_limit: "shop_limits",
   topup_create: "topup",
   reviews: "reviews",
-  review_check: "reviews",
   review_submit: "reviews",
 });
 // Butun bot o'chirilganda ham ishlaydi (pul va boshlangan jarayonlar).
@@ -221,8 +220,6 @@ module.exports = async function handler(req, res) {
       // Xizmat sahifasi pastidagi izohlar (api/_reviews-widget.js).
       case "reviews":
         return await handleReviews(res, ctx);
-      case "review_check":
-        return await handleReviewCheck(res, ctx);
       case "review_submit":
         return await handleReviewSubmit(res, ctx);
       // Kabinet → Sozlamalar: "Anonim izoh".
@@ -486,28 +483,22 @@ async function requestServiceReview(config, user, service) {
   }
 }
 
-async function handleReviews(res, { config, body }) {
+async function handleReviews(res, { config, user, body }) {
   const service = String(body.service || "");
   if (!reviews.REVIEW_SERVICES.includes(service)) return json(res, 400, { ok: false, error: "invalid_input" });
   const offset = Math.max(0, Math.min(Number.parseInt(body.offset, 10) || 0, 100000));
   try {
-    return json(res, 200, { ok: true, ...(await reviews.listReviews(storeRequest(config), service, offset)) });
+    const request = storeRequest(config);
+    // Sahifa ochilganda baholash mumkinligi ham birga ketadi: "Baholash" oynasi
+    // bosilganda hech narsa kutmaydi va ichi almashib qolmaydi.
+    const [list, reviewable] = await Promise.all([
+      reviews.listReviews(request, service, offset),
+      offset ? null : settle(reviews.findReviewable(request, user.id, service), "REVIEW_STATUS"),
+    ]);
+    return json(res, 200, { ok: true, ...list, ...(reviewable ? { status: reviewable.status } : {}) });
   } catch (error) {
     // 038 migratsiyasi hali qo'llanmagan yoki baza javob bermadi — blok ko'rinmaydi.
     console.error("[REVIEWS_LIST]", error?.message);
-    return json(res, 503, { ok: false, error: "reviews_unavailable" });
-  }
-}
-
-// "Baholash" tugmasi bosildi: baholash mumkinmi (ok | already | no_use).
-async function handleReviewCheck(res, { config, user, body }) {
-  const service = String(body.service || "");
-  if (!reviews.REVIEW_SERVICES.includes(service)) return json(res, 400, { ok: false, error: "invalid_input" });
-  try {
-    const { status } = await reviews.findReviewable(storeRequest(config), user.id, service);
-    return json(res, 200, { ok: true, status });
-  } catch (error) {
-    console.error("[REVIEW_CHECK]", error?.message);
     return json(res, 503, { ok: false, error: "reviews_unavailable" });
   }
 }
@@ -537,11 +528,12 @@ async function handleReviewSubmit(res, { config, user, body }) {
     await notifier.notifyMainGroup(reviews.buildMainGroupReviewText(who, { service, rating, comment, anonymous, together: true }), user.id);
   };
   // Ro'yxat yangi izoh bilan qaytadi — sahifa uni darhol ko'rsatadi.
-  const [list] = await Promise.all([
+  const [list, next] = await Promise.all([
     settle(reviews.listReviews(request, service), "REVIEWS"),
+    settle(reviews.findReviewable(request, user.id, service), "REVIEW_STATUS"),
     settle(notifyGroup(), "REVIEW_GROUP"),
   ]);
-  return json(res, 200, { ok: true, list });
+  return json(res, 200, { ok: true, list, status: next?.status || "already" });
 }
 
 async function handleSetReviewAnonymous(res, { config, user, body }) {

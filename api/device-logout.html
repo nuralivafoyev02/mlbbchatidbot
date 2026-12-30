@@ -905,6 +905,7 @@
 
       // ---- muvaffaqiyat animatsiyasi (konfetti + belgi). Orqada natija sahifasi turadi.
       function celebrate(cost, balance, email) {
+        window.dispatchEvent(new Event("service-done")); // izohlar bloki: endi baholash mumkin
         var old = document.querySelector(".cel");
         if (old) old.remove();
         var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
